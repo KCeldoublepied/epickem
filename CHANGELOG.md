@@ -8,6 +8,7 @@ Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) 
 
 ### Ajouté
 
+- Application mobile : navigation, liste et fiche des tournois publics connectées à l'API, tests Jest, lancement sur émulateur documenté dans `docs/technique/mobile.md` (#24).
 - Journal des décisions d'architecture dans `docs/adr/` (#1).
 - Monorepo TypeScript : Turborepo, pnpm, applications web, API, mobile, simulateur et packages partagés (#2).
 - Protection de la branche `main` (#7).
