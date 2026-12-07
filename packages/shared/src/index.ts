@@ -21,6 +21,7 @@ export * from './connector';
 export * from './game';
 export * from './game-catalog';
 export * from './registration';
+export * from './scoring';
 export * from './stages';
 export * from './team';
 export * from './theme';
