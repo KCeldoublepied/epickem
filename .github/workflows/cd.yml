@@ -1,0 +1,171 @@
+# Déploiement continu (ADR-0013, ADR-0014) : met à jour la plateforme en ligne après chaque
+# merge sur main, une fois la CI réussie. Peut aussi être lancé à la main (onglet Actions).
+#
+# Secrets GitHub (Settings → Secrets and variables → Actions) :
+#   NEON_DATABASE_URL    URL directe (sans pooler) de la base Neon
+#   RENDER_DEPLOY_HOOK   deploy hook du service Render de l'API
+#   VERCEL_DEPLOY_HOOK   deploy hook du projet Vercel (branche main)
+# Variable GitHub (même écran, onglet Variables) :
+#   API_URL              URL publique de l'API sur Render, pour la vérification finale
+#
+# Premier lancement : sans RENDER_DEPLOY_HOOK, le workflow publie l'image sans déployer.
+# C'est voulu : Render a besoin d'une image existante pour créer le service.
+
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# Un déploiement à la fois, sans annuler celui en cours (une migration ne doit pas être coupée).
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CI: true
+  TURBO_TELEMETRY_DISABLED: 1
+  CHECKPOINT_DISABLE: 1
+  PRISMA_HIDE_UPDATE_MESSAGE: 1
+
+jobs:
+  api:
+    name: API (image, migrations, données de démo, Render)
+    # Après une CI réussie sur un push vers main (pas après celle d'une PR), ou à la main.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+
+    env:
+      # Le commit vérifié par la CI (workflow_run), ou celui de main (lancement manuel).
+      COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+      API_URL: ${{ vars.API_URL }}
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT_SHA }}
+
+      - name: Vérifier la configuration
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Secret NEON_DATABASE_URL manquant."
+            exit 1
+          fi
+
+      # GHCR exige un nom d'image en minuscules.
+      - name: Nommer l'image
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-api" >> "$GITHUB_ENV"
+
+      - name: Se connecter à GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Préparer Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Construire et publier l'image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.COMMIT_SHA }}
+            ${{ env.IMAGE }}:latest
+          # Relie l'image au dépôt dans GHCR (droits d'accès hérités du dépôt).
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Installer pnpm (version du package.json)
+        uses: pnpm/action-setup@v6
+
+      - name: Installer Node.js (version du .nvmrc)
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Installer les dépendances (lockfile figé)
+        run: pnpm install --frozen-lockfile
+
+      # Avant de basculer sur la nouvelle image : l'offre gratuite de Render n'a pas de
+      # commande avant déploiement (ADR-0014). Le conteneur relance migrate deploy au démarrage,
+      # sans effet si tout est déjà appliqué.
+      - name: Appliquer les migrations sur Neon
+        run: pnpm --filter @epickem/api db:deploy
+
+      # Le seed peut être relancé sans créer de doublons.
+      - name: Charger les données de démo
+        run: |
+          pnpm --filter @epickem/api db:generate
+          pnpm --filter @epickem/api db:seed
+
+      - name: Déployer l'image sur Render
+        if: env.RENDER_DEPLOY_HOOK != ''
+        run: |
+          image_url=$(jq -rn --arg image "$IMAGE:$COMMIT_SHA" '$image | @uri')
+          curl --fail --silent --show-error --request POST \
+            "${RENDER_DEPLOY_HOOK}&imgURL=${image_url}"
+
+      - name: Signaler le premier lancement
+        if: env.RENDER_DEPLOY_HOOK == ''
+        run: |
+          echo "::notice::Image publiée : $IMAGE:$COMMIT_SHA. Sans RENDER_DEPLOY_HOOK, rien n'est déployé."
+
+      # Render ne bascule sur la nouvelle version que si son health check (/health) répond.
+      # Cette étape vérifie seulement que l'API répond (réveil compris, jusqu'à ~5 min) :
+      # elle peut encore tomber sur l'ancienne version pendant la bascule.
+      - name: Vérifier que l'API répond
+        if: env.RENDER_DEPLOY_HOOK != '' && env.API_URL != ''
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --show-error --max-time 60 "$API_URL/health"; then
+              exit 0
+            fi
+            echo "Tentative $attempt : l'API ne répond pas encore, nouvel essai dans 10 s."
+            sleep 10
+          done
+          echo "::error::L'API ne répond pas sur $API_URL/health."
+          exit 1
+
+  web:
+    name: Site web (Vercel)
+    # Après l'API : le site ne doit pas appeler une API dont les migrations ont échoué.
+    needs: api
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+
+    steps:
+      # Vercel construit lui-même le site (intégration de l'hébergeur, ADR-0013). Son
+      # déploiement automatique de main est désactivé (apps/web/vercel.json) pour attendre la CI.
+      - name: Déclencher le déploiement Vercel
+        if: env.VERCEL_DEPLOY_HOOK != ''
+        run: curl --fail --silent --show-error --request POST "$VERCEL_DEPLOY_HOOK"
+
+      - name: Signaler l'absence de deploy hook
+        if: env.VERCEL_DEPLOY_HOOK == ''
+        run: echo "::notice::Sans VERCEL_DEPLOY_HOOK, le site n'est pas déployé."
+
+  # Mobile (APK en artefact, ADR-0013) : ajouté avec la CI mobile (#50).
