@@ -68,6 +68,7 @@ async function lockTournament(tx: Prisma.TransactionClient, tournamentId: string
     where: { id: tournamentId },
     select: {
       id: true,
+      sourceId: true,
       status: true,
       visibility: true,
       startsAt: true,
@@ -89,6 +90,9 @@ async function lockTournament(tx: Prisma.TransactionClient, tournamentId: string
 type LockedTournament = Awaited<ReturnType<typeof lockTournament>>;
 
 function assertOpen(tournament: LockedTournament): void {
+  if (tournament.sourceId) {
+    throw new ConflictException('Ce tournoi est importé : on s’y inscrit sur son site d’origine');
+  }
   if (tournament.status !== 'REGISTRATION') {
     throw new ConflictException('Les inscriptions à ce tournoi ne sont pas ouvertes');
   }

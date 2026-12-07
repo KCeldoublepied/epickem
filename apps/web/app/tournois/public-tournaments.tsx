@@ -27,6 +27,7 @@ export function PublicTournaments() {
         <TournamentCard
           tournament={tournament}
           showOrganizer
+          href={`/tournois/voir/${tournament.slug}`}
           actions={
             <RegistrationAction
               tournament={tournament}

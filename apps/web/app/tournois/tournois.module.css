@@ -106,6 +106,20 @@
   overflow-wrap: anywhere;
 }
 
+/* Titre cliquable : toujours souligné, pour se lire comme un lien sans dépendre de sa couleur. */
+.cardLink {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--epk-border);
+  text-decoration-thickness: 1px;
+}
+
+.cardLink:hover,
+.cardLink:focus-visible {
+  color: var(--epk-link);
+  text-decoration-color: currentColor;
+}
+
 .details {
   margin: 0;
   display: grid;

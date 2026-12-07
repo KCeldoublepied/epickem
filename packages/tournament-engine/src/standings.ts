@@ -1,0 +1,188 @@
+// Classements d'une phase, calculés à partir de ses matchs. Mêmes règles pour un tournoi
+// interne et un tournoi importé : seuls comptent les liens entre matchs et les résultats.
+
+export interface StandingSlot {
+  participantId: string | null;
+  score: number | null;
+  isWinner: boolean | null;
+}
+
+export interface StandingMatch {
+  id: string;
+  status: 'SCHEDULED' | 'LIVE' | 'COMPLETED' | 'CANCELLED';
+  winnerNextMatchId: string | null;
+  loserNextMatchId: string | null;
+  slots: readonly StandingSlot[];
+}
+
+export interface EliminationStanding {
+  participantId: string;
+  /**
+   * Place finale, partagée par les éliminés d'un même tour. null pour qui n'est pas éliminé :
+   * encore en lice, ou qualifié pour la phase suivante.
+   */
+  placement: number | null;
+  wins: number;
+  losses: number;
+}
+
+export interface TableStanding {
+  participantId: string;
+  /** Rang, partagé en cas d'égalité parfaite (points, différence, score marqué). */
+  rank: number;
+  played: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  scoreFor: number;
+  scoreAgainst: number;
+  points: number;
+}
+
+export interface TablePoints {
+  win: number;
+  draw: number;
+  loss: number;
+}
+
+interface Result {
+  winner: StandingSlot & { participantId: string };
+  loser: StandingSlot & { participantId: string };
+}
+
+/** Vainqueur et perdant d'un match terminé entre deux participants connus ; null sinon. */
+function result(match: StandingMatch): Result | null {
+  if (match.status !== 'COMPLETED') return null;
+  const winner = match.slots.find((slot) => slot.isWinner === true && slot.participantId);
+  const loser = match.slots.find((slot) => slot.isWinner === false && slot.participantId);
+  return winner && loser ? ({ winner, loser } as Result) : null;
+}
+
+const participantsOf = (matches: readonly StandingMatch[]) => [
+  ...new Set(matches.flatMap((match) => match.slots.flatMap((slot) => slot.participantId ?? []))),
+];
+
+/**
+ * Classement d'un arbre à élimination (simple ou double). Un participant est éliminé par une
+ * défaite qui ne l'envoie dans aucun autre match ; plus cette défaite est proche de la fin de
+ * l'arbre, meilleure est sa place. On retrouve les places habituelles : 1, 2, 3, 4, 5, 5, 7, 7…
+ * en double élimination, 1, 2, 3, 3, 5, 5, 5, 5… en simple.
+ */
+export function eliminationStandings(
+  matches: readonly StandingMatch[],
+  /** Phase terminée : le seul participant non éliminé est alors le vainqueur. */
+  completed: boolean,
+): EliminationStanding[] {
+  const byId = new Map(matches.map((match) => [match.id, match]));
+  const distances = new Map<string, number>();
+  // Nombre de matchs entre celui-ci et la fin de l'arbre, en suivant le vainqueur.
+  const distance = (match: StandingMatch, seen = new Set<string>()): number => {
+    const known = distances.get(match.id);
+    if (known !== undefined) return known;
+    const next = byId.get(match.winnerNextMatchId ?? '');
+    const value = next && !seen.has(next.id) ? 1 + distance(next, seen.add(match.id)) : 0;
+    distances.set(match.id, value);
+    return value;
+  };
+
+  const wins = new Map<string, number>();
+  const losses = new Map<string, number>();
+  const eliminatedAt = new Map<string, number>();
+  for (const match of matches) {
+    const outcome = result(match);
+    if (!outcome) continue;
+    const { winner, loser } = outcome;
+    wins.set(winner.participantId, (wins.get(winner.participantId) ?? 0) + 1);
+    losses.set(loser.participantId, (losses.get(loser.participantId) ?? 0) + 1);
+    if (!byId.has(match.loserNextMatchId ?? '')) {
+      const at = distance(match);
+      eliminatedAt.set(
+        loser.participantId,
+        Math.min(at, eliminatedAt.get(loser.participantId) ?? at),
+      );
+    }
+  }
+
+  const participants = participantsOf(matches);
+  const alive = participants.filter((id) => !eliminatedAt.has(id));
+  const placement = (id: string): number | null => {
+    const at = eliminatedAt.get(id);
+    if (at === undefined) return completed && alive.length === 1 ? 1 : null;
+    const better = [...eliminatedAt.values()].filter((other) => other < at).length;
+    return 1 + alive.length + better;
+  };
+
+  return participants
+    .map((participantId) => ({
+      participantId,
+      placement: placement(participantId),
+      wins: wins.get(participantId) ?? 0,
+      losses: losses.get(participantId) ?? 0,
+    }))
+    .sort(
+      (a, b) => (a.placement ?? 0) - (b.placement ?? 0) || b.wins - a.wins || a.losses - b.losses,
+    );
+}
+
+/**
+ * Classement d'une poule ou d'une ronde suisse : points selon le résultat, puis différence de
+ * score, puis score marqué. Un match terminé sans vainqueur compte comme un nul.
+ */
+export function tableStandings(
+  matches: readonly StandingMatch[],
+  points: TablePoints = { win: 3, draw: 1, loss: 0 },
+): TableStanding[] {
+  const rows = new Map<string, Omit<TableStanding, 'rank'>>(
+    participantsOf(matches).map((participantId) => [
+      participantId,
+      {
+        participantId,
+        played: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        scoreFor: 0,
+        scoreAgainst: 0,
+        points: 0,
+      },
+    ]),
+  );
+
+  for (const match of matches) {
+    const slots = match.slots.filter((slot) => slot.participantId);
+    if (match.status !== 'COMPLETED' || slots.length !== 2) continue;
+    const draw = !slots.some((slot) => slot.isWinner);
+    slots.forEach((slot, index) => {
+      const row = rows.get(slot.participantId as string);
+      const other = slots[1 - index];
+      if (!row || !other) return;
+      row.played++;
+      // Un forfait est noté -1 : il ne retire rien au score.
+      row.scoreFor += Math.max(slot.score ?? 0, 0);
+      row.scoreAgainst += Math.max(other.score ?? 0, 0);
+      if (draw) {
+        row.draws++;
+        row.points += points.draw;
+      } else if (slot.isWinner) {
+        row.wins++;
+        row.points += points.win;
+      } else {
+        row.losses++;
+        row.points += points.loss;
+      }
+    });
+  }
+
+  const key = (row: Omit<TableStanding, 'rank'>) =>
+    [row.points, row.scoreFor - row.scoreAgainst, row.scoreFor] as const;
+  const sorted = [...rows.values()].sort((a, b) => {
+    const [x, y] = [key(a), key(b)];
+    return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
+  });
+  return sorted.map((row, index) => {
+    const first = sorted.findIndex((other) =>
+      key(other).every((value, i) => value === key(row)[i]),
+    );
+    return { ...row, rank: (first === -1 ? index : first) + 1 };
+  });
+}

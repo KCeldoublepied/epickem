@@ -17,6 +17,11 @@ export const envSchema = z.object({
   COOKIE_SECURE: z.stringbool().default(true),
   /** Tentatives d'inscription ou de connexion autorisées par minute et par adresse IP. */
   AUTH_RATE_LIMIT: z.coerce.number().int().positive().default(10),
+  /**
+   * Jeton de l'API start.gg (https://start.gg/admin/profile/developer). Facultatif : absent
+   * ou vide, l'API démarre et seul l'import start.gg répond 503.
+   */
+  STARTGG_API_KEY: z.string().trim().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
