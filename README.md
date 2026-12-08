@@ -51,7 +51,7 @@ Prérequis : Node.js 22 et pnpm 10 (`npm install -g pnpm@10.28.0`).
 ```bash
 pnpm install
 pnpm dev          # web (http://localhost:3000) et API (http://localhost:4000)
-pnpm dev:mobile   # application mobile (Expo)
+pnpm dev:mobile   # application mobile (Expo), voir docs/technique/mobile.md
 pnpm build        # compile tout le monorepo
 pnpm typecheck    # vérifie les types
 pnpm test         # lance tous les tests
