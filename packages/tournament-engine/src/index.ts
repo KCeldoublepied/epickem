@@ -14,6 +14,7 @@ import { bestOfForRound } from './single-elimination';
 export * from './placement';
 export * from './seeding';
 export * from './single-elimination';
+export * from './standings';
 export type * from './types';
 
 /** Une étape d'une phase : un tour d'arbre, un groupe de poules, l'ensemble des rondes… */

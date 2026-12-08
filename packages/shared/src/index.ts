@@ -15,7 +15,9 @@ export const APP_NAME = 'Epickem';
 export const APP_TAGLINE = 'Pronostics. Tournois. Communauté.';
 
 export * from './auth';
+export * from './bracket';
 export * from './brand';
+export * from './connector';
 export * from './game';
 export * from './game-catalog';
 export * from './registration';

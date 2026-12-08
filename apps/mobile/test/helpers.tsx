@@ -30,6 +30,7 @@ export function tournament(overrides: Partial<TournamentSummary> = {}): Tourname
     customFields: [],
     game: { id: 'g1', slug: 'rocket-league', name: 'Rocket League' },
     organizer: { id: 'u1', username: 'bde', displayName: 'BDE Gaming' },
+    source: null,
     participantCount: 12,
     ...overrides,
   };

@@ -1,0 +1,113 @@
+import { z } from 'zod';
+
+import type { BracketSide, MatchStatus } from './connector';
+import type { StageFormat, StageStatus } from './stages';
+
+// Déroulé public d'un tournoi : phases, matchs, participants et planning (#22). Mêmes données
+// pour un tournoi interne et un tournoi importé.
+
+/** Phase telle que la page publique la présente. */
+export interface PublicStage {
+  id: string;
+  /** Position dans le tournoi, à partir de 1. */
+  order: number;
+  name: string;
+  format: StageFormat;
+  status: StageStatus;
+  matchCount: number;
+  /** Poules de la phase, dans l'ordre ; vide si elle n'en a pas. */
+  groups: string[];
+}
+
+export interface PublicParticipant {
+  id: string;
+  displayName: string;
+  seed: number | null;
+}
+
+export interface PublicMatchSlot {
+  /** null tant que le qualifié n'est pas connu. */
+  participantId: string | null;
+  isBye: boolean;
+  /** Manches gagnées ; négatif pour un forfait (DQ). */
+  score: number | null;
+  isWinner: boolean | null;
+}
+
+export interface PublicMatch {
+  id: string;
+  round: number;
+  position: number;
+  bracketSide: BracketSide | null;
+  groupLabel: string | null;
+  bestOf: number;
+  status: MatchStatus;
+  /** Dates ISO 8601 (UTC). */
+  scheduledAt: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  slots: PublicMatchSlot[];
+  winnerNextMatchId: string | null;
+  loserNextMatchId: string | null;
+}
+
+/** `GET /tournaments/:slug/stages/:order/matches` : les matchs et ceux qui les jouent. */
+export interface StageMatches {
+  matches: PublicMatch[];
+  /** Participants cités dans `matches`. */
+  participants: PublicParticipant[];
+}
+
+/** Paramètres de `GET /tournaments/:slug/stages/:order/matches`. */
+export const stageMatchesQuerySchema = z.object({
+  /** Une seule poule de la phase : une phase de qualification en compte parfois des dizaines. */
+  group: z.string().trim().min(1).max(20).optional(),
+});
+export type StageMatchesQuery = z.infer<typeof stageMatchesQuerySchema>;
+
+/** Match du planning, avec sa phase. */
+export interface ScheduledMatch extends PublicMatch {
+  stage: { order: number; name: string };
+}
+
+/** `GET /tournaments/:slug/schedule`. */
+export interface TournamentSchedule {
+  live: ScheduledMatch[];
+  /** Prochains matchs, dans l'ordre prévu. */
+  upcoming: ScheduledMatch[];
+  /** Derniers résultats, du plus récent au plus ancien. */
+  recent: ScheduledMatch[];
+  participants: PublicParticipant[];
+}
+
+/** Nombre de matchs du planning dans chaque liste. */
+export const SCHEDULE_LIMIT = 12;
+
+export const BRACKET_SIDE_LABELS: Record<BracketSide, string> = {
+  WINNERS: 'Tableau gagnant',
+  LOSERS: 'Tableau perdant',
+  GRAND_FINAL: 'Grande finale',
+};
+
+/**
+ * Nom d'un tour, d'après sa place dans son côté de l'arbre : `fromEnd` vaut 0 pour le dernier
+ * tour, 1 pour l'avant-dernier… Les phases sans arbre (poules, suisse) ont des tours numérotés.
+ */
+export function roundLabel(
+  format: StageFormat,
+  side: BracketSide | null,
+  round: number,
+  fromEnd: number,
+): string {
+  if (format !== 'SINGLE_ELIMINATION' && format !== 'DOUBLE_ELIMINATION') {
+    return format === 'SWISS' ? `Ronde ${round}` : `Tour ${round}`;
+  }
+  if (side === 'GRAND_FINAL') return round === 1 ? 'Grande finale' : 'Grande finale (revanche)';
+  if (side === 'LOSERS') return fromEnd === 0 ? 'Finale perdants' : `Tour perdants ${round}`;
+  if (side === 'WINNERS') {
+    const names = ['Finale gagnants', 'Demi-finales gagnants', 'Quarts de finale gagnants'];
+    return names[fromEnd] ?? `Tour gagnants ${round}`;
+  }
+  const names = ['Finale', 'Demi-finales', 'Quarts de finale', 'Huitièmes de finale'];
+  return names[fromEnd] ?? `Tour ${round}`;
+}
