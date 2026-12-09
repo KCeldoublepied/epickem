@@ -1,10 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import type { TournamentSummary } from '@epickem/shared';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  LIVE_EVENTS,
+  scheduleAnnouncements,
+  type TournamentSchedule,
+  type TournamentSummary,
+} from '@epickem/shared';
 
 import { ApiRequestError, apiFetch, NETWORK_ERROR } from '../../../api-client';
+import { useLive } from '../../../live';
+import { LiveBar, useAnnouncer } from '../../../live-bar';
 import { RegistrationAction, useRegistrationContext } from '../../registration-action';
 import { TournamentCard } from '../../tournament-card';
 import styles from '../../tournois.module.css';
@@ -13,9 +20,14 @@ import { TournamentView } from './tournament-view';
 export function PublicTournament({ slug }: { slug: string }) {
   const [tournament, setTournament] = useState<TournamentSummary | null>(null);
   const [alert, setAlert] = useState<string | null>(null);
-  // Incrémenté après une mise à jour : le déroulé recharge alors ses données.
+  // Incrémentés après une mise à jour : le déroulé, puis le classement, rechargent leurs données.
   const [version, setVersion] = useState(0);
+  const [leaderboardVersion, setLeaderboardVersion] = useState(0);
   const { context, reload } = useRegistrationContext();
+  const announcer = useAnnouncer();
+  // Dernier planning connu : les annonces disent ce qui a changé depuis.
+  const schedule = useRef<TournamentSchedule | null>(null);
+  const schedulePath = `/tournaments/${encodeURIComponent(slug)}/schedule`;
 
   const load = useCallback(
     () =>
@@ -27,7 +39,26 @@ export function PublicTournament({ slug }: { slug: string }) {
     load().catch((cause: unknown) =>
       setAlert(cause instanceof ApiRequestError ? cause.message : NETWORK_ERROR),
     );
-  }, [load]);
+    apiFetch<TournamentSchedule>(schedulePath).then(
+      (data) => (schedule.current = data),
+      () => undefined,
+    );
+  }, [load, schedulePath]);
+
+  const status = useLive(LIVE_EVENTS.watchTournament, slug, (signal) => {
+    if (signal !== 'bracket') setLeaderboardVersion((value) => value + 1);
+    if (signal === 'leaderboard') return;
+    setVersion((value) => value + 1);
+    // Échecs ignorés : l'affichage garde ses données, le prochain signal réessaiera.
+    load().catch(() => undefined);
+    apiFetch<TournamentSchedule>(schedulePath).then(
+      (next) => {
+        announcer.announce(scheduleAnnouncements(schedule.current, next));
+        schedule.current = next;
+      },
+      () => undefined,
+    );
+  });
 
   if (alert) {
     return (
@@ -69,7 +100,13 @@ export function PublicTournament({ slug }: { slug: string }) {
           )
         }
       />
-      <TournamentView slug={slug} version={version} />
+      <LiveBar status={status} announcer={announcer} />
+      <TournamentView
+        slug={slug}
+        version={version}
+        leaderboardVersion={leaderboardVersion}
+        announce={announcer.announce}
+      />
     </>
   );
 }

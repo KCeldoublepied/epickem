@@ -11,6 +11,7 @@ import styles from './site-header.module.css';
 
 const LINKS = [
   { href: '/tournois', label: 'Tournois' },
+  { href: '/classements', label: 'Classements' },
   { href: '/mes-tournois', label: 'Mes tournois' },
   { href: '/equipes', label: 'Mes équipes' },
 ] as const;

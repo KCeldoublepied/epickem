@@ -314,7 +314,8 @@
   height: 8px;
   border-radius: 50%;
   background: var(--epk-live);
-  animation: pulse 1.4s ease-in-out infinite;
+  /* Trois pulsations, moins de 5 secondes, puis fixe (WCAG 2.2.2) : le texte dit déjà « en direct ». */
+  animation: pulse 1.4s ease-in-out 3;
 }
 
 @keyframes pulse {
@@ -631,6 +632,83 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* --- Direct (#21) ---------------------------------------------------------------------- */
+
+.liveBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  font-size: 0.875rem;
+}
+
+.liveStatus {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.liveStatus[data-status='live'] {
+  color: var(--epk-live);
+}
+
+.liveStatus[data-status='offline'] {
+  color: var(--epk-text-muted);
+}
+
+.liveToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.liveToggle input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--epk-accent);
+}
+
+/* --- Classement des pronostiqueurs (#20) ------------------------------------------------- */
+
+.leaderboard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.myRank {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--epk-surface-raised);
+  box-shadow: inset 3px 0 0 var(--epk-accent);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.pager p {
+  margin: 0;
+}
+
+.pager .phase {
+  justify-content: center;
+}
+
+.pager .phase:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 @media (max-width: 720px) {

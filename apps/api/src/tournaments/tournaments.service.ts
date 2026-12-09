@@ -91,13 +91,20 @@ const SUMMARY_SELECT = {
 
 type SummaryRow = Prisma.TournamentGetPayload<{ select: typeof SUMMARY_SELECT }>;
 
+/** Statuts d'un tournoi publié : visible par d'autres que son organisateur. */
+export const PUBLISHED_STATUSES = [
+  'REGISTRATION',
+  'IN_PROGRESS',
+  'COMPLETED',
+] as const satisfies TournamentStatus[];
+
 /**
  * Tournois de la liste publique : publics et publiés. Les brouillons ne sont visibles que
  * par leur organisateur ; les tournois non répertoriés ou privés ne sont jamais listés.
  */
 const PUBLIC_LISTING = {
   visibility: 'PUBLIC',
-  status: { in: ['REGISTRATION', 'IN_PROGRESS', 'COMPLETED'] },
+  status: { in: [...PUBLISHED_STATUSES] },
 } satisfies Prisma.TournamentWhereInput;
 
 /** Tournoi ouvert par son lien : publié, et public ou non répertorié. */
