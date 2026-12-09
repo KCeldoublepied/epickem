@@ -26,6 +26,11 @@ export const envSchema = z.object({
    * Un domaine personnalisé (site et API sous le même domaine, sans relais) la supprimerait.
    */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(1),
+  /**
+   * Jeton de l'API start.gg (https://start.gg/admin/profile/developer). Facultatif : absent
+   * ou vide, l'API démarre et seul l'import start.gg répond 503.
+   */
+  STARTGG_API_KEY: z.string().trim().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

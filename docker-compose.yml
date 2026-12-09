@@ -50,6 +50,8 @@ services:
       WEB_ORIGIN: http://localhost:${WEB_PORT:-3000}
       DATABASE_URL: postgresql://${POSTGRES_USER:-epickem}:${POSTGRES_PASSWORD:-epickem}@postgres:5432/${POSTGRES_DB:-epickem}
       REDIS_URL: redis://redis:6379
+      # Facultatif : sans jeton, seul l'import start.gg est indisponible.
+      STARTGG_API_KEY: ${STARTGG_API_KEY:-}
     ports:
       - '${API_PORT:-4000}:4000'
     depends_on:

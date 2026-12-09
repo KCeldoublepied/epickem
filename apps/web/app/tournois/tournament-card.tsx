@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { TournamentStatus, TournamentSummary, Visibility } from '@epickem/shared';
 
@@ -45,23 +46,43 @@ interface TournamentCardProps {
   showOrganizer?: boolean;
   /** Boutons propres à la page (publier…). */
   actions?: ReactNode;
+  /** 1 sur la page du tournoi, où la carte en est le titre ; 2 dans les listes. */
+  headingLevel?: 1 | 2;
+  /** Page vers laquelle mène le titre de la carte. */
+  href?: string;
 }
 
-export function TournamentCard({ tournament, showOrganizer, actions }: TournamentCardProps) {
+export function TournamentCard({
+  tournament,
+  showOrganizer,
+  actions,
+  headingLevel = 2,
+  href,
+}: TournamentCardProps) {
   const visibility = VISIBILITY_LABELS[tournament.visibility];
   const titleId = `tournoi-${tournament.id}`;
+  const Heading = headingLevel === 1 ? 'h1' : 'h2';
 
   return (
     <article aria-labelledby={titleId} className={styles.card}>
       <div className={styles.badges}>
         <span className={styles.badge} data-status={tournament.status}>
-          {STATUS_LABELS[tournament.status]}
+          {/* Tournoi importé : on ne s'y inscrit pas ici, il est simplement à venir. */}
+          {tournament.source && tournament.status === 'REGISTRATION'
+            ? 'À venir'
+            : STATUS_LABELS[tournament.status]}
         </span>
         {visibility && <span className={styles.tag}>{visibility}</span>}
       </div>
-      <h2 id={titleId} className={styles.cardTitle}>
-        {tournament.name}
-      </h2>
+      <Heading id={titleId} className={styles.cardTitle}>
+        {href ? (
+          <Link href={href} className={styles.cardLink}>
+            {tournament.name}
+          </Link>
+        ) : (
+          tournament.name
+        )}
+      </Heading>
       <dl className={styles.details}>
         <dt>Jeu</dt>
         <dd>{tournament.game?.name ?? 'À définir'}</dd>
@@ -73,6 +94,16 @@ export function TournamentCard({ tournament, showOrganizer, actions }: Tournamen
         <dd>{place(tournament)}</dd>
         <dt>Inscrits</dt>
         <dd className="tabular">{seats(tournament)}</dd>
+        {tournament.source && (
+          <>
+            <dt>Source</dt>
+            <dd>
+              <a href={tournament.source.url} rel="noopener noreferrer">
+                Importé de {new URL(tournament.source.url).hostname.replace(/^www\./, '')}
+              </a>
+            </dd>
+          </>
+        )}
         {showOrganizer && tournament.organizer && (
           <>
             <dt>Organisé par</dt>

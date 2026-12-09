@@ -85,6 +85,7 @@ const SUMMARY_SELECT = {
   customFields: true,
   game: { select: { id: true, slug: true, name: true } },
   organizer: { select: { id: true, username: true, displayName: true } },
+  source: { select: { connector: true, url: true } },
   _count: { select: { participants: true } },
 } satisfies Prisma.TournamentSelect;
 
@@ -98,6 +99,14 @@ const PUBLIC_LISTING = {
   visibility: 'PUBLIC',
   status: { in: ['REGISTRATION', 'IN_PROGRESS', 'COMPLETED'] },
 } satisfies Prisma.TournamentWhereInput;
+
+/** Tournoi ouvert par son lien : publié, et public ou non répertorié. */
+const byLink = (slug: string) =>
+  ({
+    slug,
+    visibility: { in: ['PUBLIC', 'UNLISTED'] },
+    status: PUBLIC_LISTING.status,
+  }) satisfies Prisma.TournamentWhereInput;
 
 /** Statuts dans lesquels l'organisateur peut encore modifier le tournoi. */
 const EDITABLE_STATUSES: TournamentStatus[] = ['DRAFT', 'REGISTRATION'];
@@ -163,11 +172,21 @@ export class TournamentsService {
   /** Tournoi accessible par son lien, même non répertorié : c'est l'accès sur invitation. */
   async findBySlug(slug: string): Promise<TournamentSummary> {
     const row = await this.prisma.tournament.findFirst({
-      where: { slug, visibility: { in: ['PUBLIC', 'UNLISTED'] }, status: PUBLIC_LISTING.status },
+      where: byLink(slug),
       select: SUMMARY_SELECT,
     });
     if (!row) throw new NotFoundException('Tournoi introuvable');
     return toTournamentSummary(row);
+  }
+
+  /** Identifiant d'un tournoi accessible par son lien, avec la même règle que findBySlug. */
+  async findPublicId(slug: string): Promise<string> {
+    const row = await this.prisma.tournament.findFirst({
+      where: byLink(slug),
+      select: { id: true },
+    });
+    if (!row) throw new NotFoundException('Tournoi introuvable');
+    return row.id;
   }
 
   listPublic(query: ListQuery): Promise<Page<TournamentSummary>> {

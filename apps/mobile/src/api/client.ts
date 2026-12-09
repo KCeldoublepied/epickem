@@ -1,0 +1,50 @@
+import type { ApiError, Page, TournamentSummary } from '@epickem/shared';
+
+import { API_URL } from '../config';
+
+/** Message à afficher quand l'API ne répond pas du tout (réseau coupé, mauvaise adresse). */
+export const NETWORK_ERROR = 'Impossible de joindre le serveur. Vérifiez votre connexion.';
+
+/** Réponse en erreur de l'API ; `body` suit le format ApiError quand l'API a pu répondre. */
+export class ApiRequestError extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: ApiError | null,
+  ) {
+    super(body?.message ?? `Erreur ${status}`);
+    this.name = 'ApiRequestError';
+  }
+}
+
+/** Message lisible pour n'importe quelle erreur levée par un appel à l'API. */
+export function errorMessage(error: unknown): string {
+  return error instanceof ApiRequestError ? error.message : NETWORK_ERROR;
+}
+
+/**
+ * Appel JSON à l'API. Une panne réseau rejette avec l'erreur de `fetch` (TypeError),
+ * une réponse en erreur avec ApiRequestError.
+ */
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, {
+    ...init,
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...init.headers },
+  });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as ApiError | null;
+    throw new ApiRequestError(response.status, body);
+  }
+  return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+/** Tournois publics (inscriptions ouvertes, en cours, terminés), page par page. */
+export function fetchTournaments(cursor?: string | null): Promise<Page<TournamentSummary>> {
+  const query = new URLSearchParams({ limit: '20' });
+  if (cursor) query.set('cursor', cursor);
+  return apiFetch(`/tournaments?${query.toString()}`);
+}
+
+/** Un tournoi publié, par son slug. */
+export function fetchTournament(slug: string): Promise<TournamentSummary> {
+  return apiFetch(`/tournaments/${encodeURIComponent(slug)}`);
+}

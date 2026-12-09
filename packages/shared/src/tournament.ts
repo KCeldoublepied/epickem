@@ -206,6 +206,7 @@ export interface TournamentDetail {
   gameSettings: GameSettings;
   /** Phases de la compétition, dans l'ordre. */
   stages: StageDetail[];
+  /** null pour un tournoi importé : il est en lecture seule. */
   organizer: { id: string; username: string; displayName: string } | null;
   createdAt: string;
   updatedAt: string;
@@ -233,6 +234,8 @@ export type TournamentSummary = Pick<
 > & {
   /** Joueurs ou équipes engagés dans le tournoi. */
   participantCount: number;
+  /** Source d'un tournoi importé, avec le lien vers sa page d'origine ; null s'il est interne. */
+  source: { connector: string; url: string } | null;
 };
 
 /** Pagination par curseur : passer `nextCursor` en `cursor` pour la page suivante. */
