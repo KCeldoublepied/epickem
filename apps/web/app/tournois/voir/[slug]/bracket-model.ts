@@ -48,11 +48,15 @@ export function bracketSections(format: StageFormat, matches: PublicMatch[]): Br
     const section = sectionOf(match.bracketSide);
     const columns = sections.get(section) ?? new Map<string, RoundColumn>();
     sections.set(section, columns);
-    const key = `${match.bracketSide ?? ''}-${match.round}`;
     const fromEnd = (lastRound.get(match.bracketSide) ?? match.round) - match.round;
+    // Le moteur place la petite finale au tour de la finale, en position 2 : sa propre colonne.
+    const thirdPlace = format === 'SINGLE_ELIMINATION' && fromEnd === 0 && match.position === 2;
+    const key = thirdPlace ? 'petite-finale' : `${match.bracketSide ?? ''}-${match.round}`;
     const column = columns.get(key) ?? {
       key,
-      label: roundLabel(format, match.bracketSide, match.round, fromEnd),
+      label: thirdPlace
+        ? 'Petite finale'
+        : roundLabel(format, match.bracketSide, match.round, fromEnd),
       matches: [],
     };
     columns.set(key, column);

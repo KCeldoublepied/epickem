@@ -38,7 +38,21 @@ this.live.bracketUpdated(tournamentId); // un résultat saisi ou synchronisé
 this.live.leaderboardUpdated(tournamentId); // des points attribués ou corrigés
 ```
 
-L'import start.gg le fait déjà après chaque synchronisation.
+L'import start.gg et la saisie des résultats le font déjà.
+
+## Lancement et résultats (#17)
+
+| Route                                           | Effet                                                                   |
+| ----------------------------------------------- | ----------------------------------------------------------------------- |
+| `POST /tournaments/:id/start`                   | clôt les inscriptions et génère l'arbre de la première phase            |
+| `PUT /tournaments/:id/matches/:matchId/result`  | `{ "scores": [2, 1] }` : manches gagnées par la place 1 puis la place 2 |
+| `GET /me/tournaments/:id/stages/:order/matches` | matchs d'une phase pour l'organisateur, même d'un tournoi privé         |
+
+- Réservé à l'organisateur ; le tournoi est verrouillé pendant chaque écriture.
+- Lancement : élimination simple seulement (moteur, #16), avec les participants confirmés. Les exempts sont qualifiés d'office (match terminé, absent des « derniers résultats »).
+- Résultat : le vainqueur atteint la majorité du format (2 en BO3). Il passe au match suivant ; le perdant d'une demi-finale va en petite finale. Le dernier match joué termine la phase et le tournoi.
+- Correction : possible tant que le match suivant n'est pas joué ; au-delà, c'est le recalcul en cascade (#40).
+- **Pronostics** : le statut de ceux du match (`CORRECT`, `PARTIAL`, `WRONG`) est réévalué à chaque saisie, dans la même transaction (`resolvePredictions`, `apps/api/src/matches/matches.service.ts`). **Le barème (#19)** y ajoute le calcul des points (`pointsAwarded`, `PointsEntry`) puis appelle `leaderboardUpdated`.
 
 ### Côté web
 

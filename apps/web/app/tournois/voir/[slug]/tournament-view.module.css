@@ -390,7 +390,8 @@
   border-left: 1px solid var(--epk-divider);
 }
 
-.slot[data-winner] .score {
+/* Sans score (exempt, résultat sans manches), pas de case colorée vide : la coche suffit. */
+.slot[data-winner] .score:not(:empty) {
   background: var(--epk-primary);
   color: var(--epk-on-primary);
 }

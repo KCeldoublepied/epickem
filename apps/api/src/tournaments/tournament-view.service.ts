@@ -86,7 +86,11 @@ export class TournamentViewService {
 
   /** Matchs d'une phase, ou d'une seule de ses poules. */
   async stageMatches(slug: string, order: number, group?: string): Promise<StageMatches> {
-    const tournamentId = await this.tournaments.findPublicId(slug);
+    return this.stageMatchesOf(await this.tournaments.findPublicId(slug), order, group);
+  }
+
+  /** Comme `stageMatches`, sans règle d'accès : à l'appelant de la vérifier. */
+  async stageMatchesOf(tournamentId: string, order: number, group?: string): Promise<StageMatches> {
     const rows = await this.prisma.match.findMany({
       where: { stage: { tournamentId, order }, ...(group !== undefined && { groupLabel: group }) },
       select: MATCH_SELECT,
@@ -133,7 +137,8 @@ export class TournamentViewService {
         take: SCHEDULE_LIMIT,
       }),
       this.prisma.match.findMany({
-        where: { ...inTournament, status: 'COMPLETED' },
+        // Sans les exempts : un qualifié d'office n'est pas un résultat à annoncer.
+        where: { ...inTournament, status: 'COMPLETED', participants: { none: { isBye: true } } },
         select,
         // Phase d'abord : une source corrige parfois un score des jours plus tard, ce qui
         // ferait passer un match de poule avant la grande finale.
