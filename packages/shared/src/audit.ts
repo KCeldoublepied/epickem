@@ -9,6 +9,7 @@ export const AUDIT_ACTIONS = [
   'registration.reviewed',
   'checkin.closed',
   'seeds.updated',
+  'swiss.round_paired',
   'match.result_recorded',
   'match.result_corrected',
 ] as const;
@@ -30,6 +31,7 @@ export interface AuditSnapshots {
   'registration.reviewed': { before: null; after: { name: string; status: string } };
   'checkin.closed': { before: null; after: { removed: string[]; promoted: string[] } };
   'seeds.updated': { before: { order: string[] }; after: { order: string[] } };
+  'swiss.round_paired': { before: null; after: { round: number; bye: string | null } };
   'match.result_recorded': { before: null; after: AuditMatchResult };
   'match.result_corrected': { before: AuditMatchResult; after: AuditMatchResult };
 }

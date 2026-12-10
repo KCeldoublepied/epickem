@@ -10,6 +10,7 @@ import {
   type TournamentDetail,
 } from '@epickem/shared';
 
+import { ApiRequestError, apiFetch, NETWORK_ERROR } from '../../api-client';
 import formStyles from '../../tournois/tournament-form.module.css';
 import { ordinal, roundLabelOf } from '../../tournois/voir/[slug]/bracket-model';
 import { Podium } from '../../tournois/voir/[slug]/podium';
@@ -40,6 +41,25 @@ export function ControlPanel({
   const stage = tournament.stages[0];
   const format = stage?.format ?? 'SINGLE_ELIMINATION';
   const table = stage ? tableRules(stage.format, stage.settings) : null;
+  const swissRounds = stage?.format === 'SWISS' ? stage.settings.rounds : null;
+  const [pairing, setPairing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  /** Ronde suisse suivante : tirée par l'organisateur, une fois la ronde finie. */
+  async function nextRound(round: number) {
+    setPairing(true);
+    setError(null);
+    try {
+      await apiFetch<void>(`/tournaments/${tournament.id}/next-round`, { method: 'POST' });
+      setNotice(`Ronde ${round} tirée : les nouveaux matchs sont à saisir ci-dessous.`);
+      focusNext.current = true;
+      setVersion((value) => value + 1);
+    } catch (cause) {
+      setError(cause instanceof ApiRequestError ? cause.message : NETWORK_ERROR);
+    } finally {
+      setPairing(false);
+    }
+  }
 
   // Le match saisi quitte la liste : le focus passe au suivant à saisir, sinon il retomberait
   // en haut de la page. Une manche entière se saisit ainsi au clavier, d'affilée.
@@ -48,8 +68,11 @@ export function ControlPanel({
   useEffect(() => {
     if (!focusNext.current || !loaded.data) return;
     focusNext.current = false;
-    const next = panel.current?.querySelector<HTMLElement>('[data-ready] button');
-    (next ?? panel.current?.querySelector<HTMLElement>('[data-all-matches]'))?.focus();
+    // Le prochain geste : un match à saisir, sinon le tirage de la ronde suivante.
+    const target = ['[data-ready] button', '[data-next-round]', '[data-all-matches]']
+      .map((selector) => panel.current?.querySelector<HTMLElement>(selector))
+      .find(Boolean);
+    target?.focus();
   }, [loaded.data]);
 
   return (
@@ -58,12 +81,18 @@ export function ControlPanel({
         {tournament.status === 'COMPLETED' ? 'Tournoi terminé' : 'Pilotage du tournoi'}
       </h2>
       <div role="status">{notice && <p className={formStyles.success}>{notice}</p>}</div>
+      <div role="alert">{error && <p className={formStyles.fieldError}>{error}</p>}</div>
       <Async loaded={loaded} what="les matchs">
         {(data) => (
           <Progress
             data={data}
             format={format}
             table={table}
+            swiss={
+              swissRounds === null
+                ? null
+                : { rounds: swissRounds, pairing, onNextRound: (round) => void nextRound(round) }
+            }
             tournamentId={tournament.id}
             onShowResults={onShowResults}
             onSaved={(summary) => {
@@ -86,6 +115,7 @@ function Progress({
   data: { matches, participants },
   format,
   table,
+  swiss,
   tournamentId,
   onShowResults,
   onSaved,
@@ -93,6 +123,8 @@ function Progress({
   data: StageMatches;
   format: TournamentDetail['stages'][number]['format'];
   table: PublicStage['table'];
+  /** Ronde suisse : rondes prévues, et tirage de la suivante. */
+  swiss: { rounds: number; pairing: boolean; onNextRound: (round: number) => void } | null;
   tournamentId: string;
   onShowResults: () => void;
   onSaved: (summary: string) => void;
@@ -103,6 +135,11 @@ function Progress({
     (match) => match.status !== 'CANCELLED' && !match.slots.some((slot) => slot.isBye),
   );
   const played = real.filter((match) => match.status === 'COMPLETED').length;
+  // Ronde suisse : les rondes à venir ne sont pas encore tirées, mais comptent dans le total.
+  const round = Math.max(0, ...matches.map((match) => match.round));
+  const total = swiss ? swiss.rounds * Math.floor(participants.length / 2) : real.length;
+  const roundDone = played === real.length;
+  const canPair = swiss !== null && roundDone && round < swiss.rounds;
   const ready = real.filter(isReady).sort((a, b) => a.round - b.round || a.position - b.position);
   const roundOf = roundLabelOf(format, matches);
   const labelOf = (match: PublicMatch) =>
@@ -114,17 +151,37 @@ function Progress({
     <>
       <p className="tabular">
         <strong>
-          {played} match{played > 1 ? 's' : ''} joué{played > 1 ? 's' : ''} sur {real.length}
+          {swiss && `Ronde ${round} sur ${swiss.rounds} · `}
+          {played} match{played > 1 ? 's' : ''} joué{played > 1 ? 's' : ''} sur {total}
         </strong>
         {ready.length > 0 && ` · ${ready.length} à saisir maintenant`}
       </p>
       <progress
         className={styles.progress}
         value={played}
-        max={Math.max(real.length, 1)}
+        max={Math.max(total, 1)}
         aria-hidden="true"
       />
-      {real.length > 0 && played === real.length && groups === 1 && (
+      {canPair && (
+        <div className={styles.nextRound}>
+          <p>
+            Ronde {round} terminée. Vérifiez ses résultats : une fois la ronde {round + 1} tirée,
+            ils ne se corrigeront plus.
+          </p>
+          <div>
+            <button
+              data-next-round
+              type="button"
+              className={formStyles.submit}
+              disabled={swiss.pairing}
+              onClick={() => swiss.onNextRound(round + 1)}
+            >
+              {swiss.pairing ? 'Tirage…' : `Tirer la ronde ${round + 1}`}
+            </button>
+          </div>
+        </div>
+      )}
+      {real.length > 0 && played === total && groups === 1 && (
         <>
           <h3>Podium</h3>
           <Podium format={format} table={table} matches={matches} participants={byId} />
@@ -153,7 +210,8 @@ function Progress({
           )}
         </>
       ) : (
-        played < real.length && (
+        played < real.length &&
+        !canPair && (
           <p>Aucun match à saisir pour l’instant : les suivants attendent leurs qualifiés.</p>
         )
       )}
