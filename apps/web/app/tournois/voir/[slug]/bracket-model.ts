@@ -5,6 +5,7 @@ import {
   type PublicMatch,
   type PublicMatchSlot,
   type PublicParticipant,
+  type PublicStage,
   roundLabel,
   type StageFormat,
 } from '@epickem/shared';
@@ -73,10 +74,15 @@ export function bracketSections(format: StageFormat, matches: PublicMatch[]): Br
 export function podium(
   format: StageFormat,
   matches: PublicMatch[],
+  /** Barème et départage d'une phase en table (`tableRules`). */
+  table: PublicStage['table'] = null,
 ): { place: number; participantId: string }[] {
   const rows = isElimination(format)
     ? eliminationStandings(matches, true).map((row) => ({ ...row, place: row.placement }))
-    : tableStandings(matches).map((row) => ({ ...row, place: row.rank }));
+    : tableStandings(matches, table?.points, table?.tieBreaker).map((row) => ({
+        ...row,
+        place: row.rank,
+      }));
   return rows.flatMap(({ place, participantId }) =>
     place !== null && place <= 3 ? [{ place, participantId }] : [],
   );

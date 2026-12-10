@@ -12,7 +12,8 @@ import { PrismaService } from '../src/prisma/prisma.service';
 // Tests sur une vraie base PostgreSQL. Les points sont écrits directement : leur calcul relève
 // du barème (#19), ces tests ne portent que sur leur classement (#20).
 const DOMAIN = 'leaderboards.e2e.test';
-const run = Date.now().toString(36);
+// Lettre propre au fichier : deux fichiers lancés dans la même milliseconde ne se mélangent pas.
+const run = `l${Date.now().toString(36)}`;
 
 describe('classements des pronostiqueurs', () => {
   let app: INestApplication;

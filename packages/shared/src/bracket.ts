@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { BracketSide, MatchStatus } from './connector';
-import type { StageFormat, StageStatus } from './stages';
+import type { StageFormat, StageStatus, TieBreaker } from './stages';
 
 // Déroulé public d'un tournoi : phases, matchs, participants et planning (#22). Mêmes données
 // pour un tournoi interne et un tournoi importé.
@@ -17,6 +17,8 @@ export interface PublicStage {
   matchCount: number;
   /** Matchs joués et à jouer, sans ceux contre un exempt : l'avancement de la phase. */
   progress: { played: number; total: number };
+  /** Barème et départage du classement d'une phase en table (poules, suisse) ; null sinon. */
+  table: { points: { win: number; draw: number; loss: number }; tieBreaker: TieBreaker } | null;
   /** Poules de la phase, dans l'ordre ; vide si elle n'en a pas. */
   groups: string[];
 }
@@ -81,6 +83,25 @@ export type MatchResultInput = z.infer<typeof matchResultSchema>;
 
 /** Manches à gagner pour remporter un match : 2 en BO3, 3 en BO5… */
 export const winsNeeded = (bestOf: number) => Math.ceil(bestOf / 2);
+
+/**
+ * Barème et départage d'une phase en table (poules, suisse), d'après ses réglages ; ceux qui
+ * manquent (tournoi importé) prennent les valeurs par défaut du format. null pour un arbre.
+ */
+export function tableRules(format: StageFormat, settings: unknown): PublicStage['table'] {
+  if (format !== 'ROUND_ROBIN' && format !== 'SWISS') return null;
+  const value = (settings ?? {}) as Partial<
+    Record<'pointsWin' | 'pointsDraw' | 'pointsLoss', number> & { tieBreaker: TieBreaker }
+  >;
+  return {
+    points: {
+      win: value.pointsWin ?? 3,
+      draw: value.pointsDraw ?? 1,
+      loss: value.pointsLoss ?? 0,
+    },
+    tieBreaker: value.tieBreaker ?? (format === 'SWISS' ? 'BUCHHOLZ' : 'HEAD_TO_HEAD'),
+  };
+}
 
 /** Match du planning, avec sa phase. */
 export interface ScheduledMatch extends PublicMatch {
