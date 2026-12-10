@@ -1,0 +1,211 @@
+/* Dashboard projeté (#51) : tout se lit de loin. Les tailles suivent la largeur de l'écran. */
+.screen {
+  min-height: 100vh;
+  padding: clamp(16px, 2.5vw, 48px);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(16px, 2vw, 40px);
+  background: var(--epk-background);
+  font-size: clamp(1rem, 1.35vw, 1.75rem);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(1.75rem, 3.2vw, 4rem);
+  line-height: 1.1;
+}
+
+.progressText {
+  margin: 8px 0 0;
+  color: var(--epk-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.headerSide {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.live {
+  margin: 0;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--epk-text-muted);
+}
+
+.live[data-status='live'] {
+  color: var(--epk-live);
+}
+
+.fullscreen {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 8px;
+  border: 1px solid var(--epk-border);
+  background: transparent;
+  color: var(--epk-text);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: clamp(16px, 2.5vw, 48px);
+  align-items: start;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(16px, 2vw, 36px);
+}
+
+.heading {
+  margin: 0 0 12px;
+  font-size: 1.25em;
+}
+
+.matches {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.match {
+  padding: 0.7em 1em;
+  border-radius: 14px;
+  border: 1px solid var(--epk-divider);
+  background: var(--epk-surface);
+}
+
+/* Match en cours : bordure, en plus du titre de la section ; jamais la couleur seule. */
+.match[data-live] {
+  border-color: var(--epk-live);
+  box-shadow: inset 4px 0 0 var(--epk-live);
+}
+
+.context {
+  margin: 0 0 4px;
+  font-size: 0.7em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--epk-text-muted);
+}
+
+.versus {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 1em;
+  align-items: baseline;
+  font-weight: 600;
+}
+
+.versus > span {
+  overflow-wrap: anywhere;
+}
+
+.versus > span:last-child {
+  text-align: right;
+}
+
+.versus [data-winner] {
+  font-weight: 800;
+  color: var(--epk-accent);
+}
+
+.score {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--epk-text-muted);
+  white-space: nowrap;
+}
+
+.ranking {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 14px;
+  border: 1px solid var(--epk-divider);
+  overflow: hidden;
+}
+
+.ranking li {
+  display: grid;
+  grid-template-columns: 3.5ch minmax(0, 1fr) auto;
+  gap: 0.8em;
+  align-items: baseline;
+  padding: 0.55em 1em;
+  background: var(--epk-surface);
+}
+
+.ranking li + li {
+  border-top: 1px solid var(--epk-divider);
+}
+
+.rank {
+  font-weight: 800;
+}
+
+.rank[data-podium] {
+  color: var(--epk-accent);
+}
+
+.name {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.points {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.empty,
+.message {
+  margin: 0;
+  color: var(--epk-text-muted);
+}
+
+.invite {
+  margin: 0;
+  padding: 0.8em 1em;
+  border-radius: 14px;
+  background: var(--epk-surface-raised);
+}
+
+.url {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  color: var(--epk-accent);
+}
+
+.back {
+  margin: 0;
+  font-size: 1rem;
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
