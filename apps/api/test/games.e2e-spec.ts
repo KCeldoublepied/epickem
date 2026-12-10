@@ -119,7 +119,15 @@ describe('jeux', () => {
   });
 
   it('refuse une statistique d’un autre jeu', async () => {
-    const foreign = await prisma.gameStat.findFirstOrThrow({ where: { gameId: { not: game.id } } });
+    // Jeu d'un autre compte, créé ici : la base de la CI n'a pas de seed.
+    const otherGame = (
+      await http()
+        .post('/games')
+        .set(bearer(other))
+        .send(declaration([{ label: 'Buts', type: 'NUMBER' }], `Babyfoot ${run}`))
+        .expect(201)
+    ).body as GameSummary;
+    const foreign = await prisma.gameStat.findFirstOrThrow({ where: { gameId: otherGame.id } });
     await http()
       .put(`/games/${game.id}`)
       .set(bearer(owner))
