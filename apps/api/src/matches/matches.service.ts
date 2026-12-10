@@ -15,6 +15,8 @@ import {
   generateSingleElimination,
   type GroupMatch,
   type MatchRef,
+  pairSwissRound,
+  type SwissPairing,
 } from '@epickem/tournament-engine';
 import { recordAudit } from '../audit/audit';
 import type { Prisma } from '../generated/prisma/client';
@@ -36,6 +38,43 @@ async function lockStatus(tx: Prisma.TransactionClient, tournamentId: string): P
 
 /** Place d'un qualifié dans le match suivant : le match impair va en place 1, le pair en 2. */
 const slotFrom = (position: number) => (position % 2 === 1 ? 1 : 2);
+
+/** Participants engagés, dans l'ordre attendu par le moteur : seeding, puis inscription. */
+function activeEntrants(tx: Prisma.TransactionClient, tournamentId: string) {
+  return tx.participant.findMany({
+    where: { tournamentId, status: 'ACTIVE' },
+    select: { id: true, seed: true },
+    orderBy: [{ seed: { sort: 'asc', nulls: 'last' } }, { registration: { createdAt: 'asc' } }],
+  });
+}
+
+/** Écrit une ronde suisse ; l'exempt a un match joué d'office, face à une place vide. */
+async function saveSwissRound(
+  tx: Prisma.TransactionClient,
+  stageId: string,
+  round: number,
+  { pairs, bye }: SwissPairing,
+  bestOf: number,
+): Promise<void> {
+  for (const [index, slots] of [...pairs, ...(bye ? [[bye, null] as const] : [])].entries()) {
+    const [a, b] = slots;
+    await tx.match.create({
+      data: {
+        stageId,
+        round,
+        position: index + 1,
+        bestOf,
+        status: b === null ? 'COMPLETED' : 'SCHEDULED',
+        participants: {
+          create: [
+            { slot: 1, participantId: a, isWinner: b === null ? true : null },
+            { slot: 2, participantId: b, isBye: b === null },
+          ],
+        },
+      },
+    });
+  }
+}
 
 /** Écrit le calendrier des poules : des matchs indépendants, sans exempt ni suivant. */
 async function saveGroups(
@@ -187,28 +226,33 @@ export class MatchesService {
       if (!stage) throw new ConflictException('Définissez d’abord la structure du tournoi');
       const parsed = stageInputSchema.safeParse(stage);
       const phase = parsed.success ? parsed.data : null;
-      if (
-        phase?.format !== 'SINGLE_ELIMINATION' &&
-        phase?.format !== 'DOUBLE_ELIMINATION' &&
-        phase?.format !== 'ROUND_ROBIN'
-      ) {
+      if (!phase || phase.format === 'FREE_FOR_ALL') {
         throw new ConflictException(
           `Une phase « ${STAGE_FORMAT_LABELS[stage.format]} » ne se lance pas encore : ` +
-            'élimination simple ou double et poules seulement.',
+            'élimination simple ou double, poules et ronde suisse seulement.',
         );
       }
 
-      // Sans tête de série, l'ordre d'inscription : c'est l'ordre attendu par le moteur.
-      const entrants = await tx.participant.findMany({
-        where: { tournamentId, status: 'ACTIVE' },
-        select: { id: true, seed: true },
-        orderBy: [{ seed: { sort: 'asc', nulls: 'last' } }, { registration: { createdAt: 'asc' } }],
-      });
+      const entrants = await activeEntrants(tx, tournamentId);
       if (entrants.length < 2) {
         throw new ConflictException('Il faut au moins 2 participants pour lancer le tournoi');
       }
       try {
-        if (phase.format === 'ROUND_ROBIN') {
+        if (phase.format === 'SWISS') {
+          if (phase.settings.rounds > entrants.length - 1) {
+            throw new RangeError(
+              `${phase.settings.rounds} rondes pour ${entrants.length} participants : chacun ` +
+                `n’a que ${entrants.length - 1} adversaires possibles.`,
+            );
+          }
+          if (phase.settings.qualifiers !== undefined) {
+            throw new RangeError(
+              'Une ronde suisse qui qualifie pour une phase suivante n’est pas encore gérée (#31).',
+            );
+          }
+          const pairing = pairSwissRound(entrants, [], phase.settings);
+          await saveSwissRound(tx, stage.id, 1, pairing, phase.settings.bestOf);
+        } else if (phase.format === 'ROUND_ROBIN') {
           await saveGroups(tx, stage.id, generateRoundRobin(entrants, phase.settings).matches);
         } else {
           const matches =
@@ -237,6 +281,81 @@ export class MatchesService {
     });
     this.live.bracketUpdated(tournamentId);
     return this.tournaments.findOrganizedBy(userId, tournamentId);
+  }
+
+  /**
+   * Ronde suisse suivante (#29), tirée par l'organisateur quand la ronde en cours est finie.
+   * Jusque-là, un résultat se corrige encore : les appariements en dépendent.
+   */
+  async nextRound(userId: string, tournamentId: string): Promise<void> {
+    await this.tournaments.assertOrganizer(userId, tournamentId);
+    await this.prisma.$transaction(async (tx) => {
+      if ((await lockStatus(tx, tournamentId)) !== 'IN_PROGRESS') {
+        throw new ConflictException('Le tournoi n’est pas en cours');
+      }
+      const stage = await tx.stage.findFirst({
+        where: { tournamentId, order: 1 },
+        select: { id: true, name: true, format: true, settings: true },
+      });
+      const parsed = stage ? stageInputSchema.safeParse(stage) : null;
+      const phase = parsed?.success ? parsed.data : null;
+      if (!stage || phase?.format !== 'SWISS') {
+        throw new ConflictException('Seule une ronde suisse se tire ronde par ronde');
+      }
+      const matches = await tx.match.findMany({
+        where: { stageId: stage.id },
+        select: {
+          id: true,
+          round: true,
+          status: true,
+          winnerNextMatchId: true,
+          loserNextMatchId: true,
+          participants: {
+            select: { participantId: true, score: true, isWinner: true, isBye: true },
+            orderBy: { slot: 'asc' },
+          },
+        },
+      });
+      const round = Math.max(0, ...matches.map((match) => match.round));
+      if (matches.some((match) => match.status === 'SCHEDULED' || match.status === 'LIVE')) {
+        throw new ConflictException(`La ronde ${round} n’est pas terminée`);
+      }
+      if (round >= phase.settings.rounds) {
+        throw new ConflictException('Toutes les rondes ont été jouées');
+      }
+
+      let pairing: SwissPairing;
+      try {
+        pairing = pairSwissRound(
+          await activeEntrants(tx, tournamentId),
+          matches.map(({ participants, ...match }) => ({ ...match, slots: participants })),
+          phase.settings,
+        );
+      } catch (error) {
+        if (error instanceof RangeError) throw new ConflictException(error.message);
+        throw error;
+      }
+      await saveSwissRound(tx, stage.id, round + 1, pairing, phase.settings.bestOf);
+
+      const byeName = pairing.bye
+        ? ((
+            await tx.participant.findUnique({
+              where: { id: pairing.bye },
+              select: { displayName: true },
+            })
+          )?.displayName ?? null)
+        : null;
+      await recordAudit(tx, {
+        action: 'swiss.round_paired',
+        actorId: userId,
+        tournamentId,
+        entityType: 'tournament',
+        entityId: tournamentId,
+        before: null,
+        after: { round: round + 1, bye: byeName },
+      });
+    });
+    this.live.bracketUpdated(tournamentId);
   }
 
   /**
@@ -270,7 +389,7 @@ export class MatchesService {
           winnerNextSlot: true,
           loserNextMatchId: true,
           loserNextSlot: true,
-          stage: { select: { format: true } },
+          stage: { select: { format: true, settings: true } },
           participants: {
             select: {
               id: true,
@@ -319,6 +438,17 @@ export class MatchesService {
       const next = [match.winnerNextMatchId, match.loserNextMatchId, reset?.id ?? null].filter(
         (id) => id !== null,
       );
+      // Ronde suisse : la ronde suivante a été appariée d'après ce résultat.
+      if (
+        match.status === 'COMPLETED' &&
+        match.stage.format === 'SWISS' &&
+        (await tx.match.count({ where: { stageId: match.stageId, round: { gt: match.round } } })) >
+          0
+      ) {
+        throw new ConflictException(
+          'La ronde suivante est déjà tirée d’après ce résultat : sa correction relève du recalcul en cascade (#40)',
+        );
+      }
       if (match.status === 'COMPLETED' && next.length > 0) {
         const played = await tx.match.count({
           where: { id: { in: next }, status: { notIn: ['SCHEDULED', 'CANCELLED'] } },
@@ -434,7 +564,11 @@ export class MatchesService {
       const remaining = await tx.match.count({
         where: { stageId: match.stageId, status: { notIn: ['COMPLETED', 'CANCELLED'] } },
       });
-      if (remaining === 0) {
+      // Ronde suisse : les rondes suivantes ne sont pas encore tirées.
+      const roundsLeft =
+        match.stage.format === 'SWISS' &&
+        match.round < ((match.stage.settings as { rounds?: number } | null)?.rounds ?? 0);
+      if (remaining === 0 && !roundsLeft) {
         await tx.stage.update({ where: { id: match.stageId }, data: { status: 'COMPLETED' } });
         await tx.tournament.update({ where: { id: tournamentId }, data: { status: 'COMPLETED' } });
       }

@@ -57,7 +57,7 @@ export class TournamentViewService {
 
   async stages(slug: string): Promise<PublicStage[]> {
     const tournamentId = await this.tournaments.findPublicId(slug);
-    const [stages, groups, counts] = await Promise.all([
+    const [stages, groups, counts, entrants] = await Promise.all([
       this.prisma.stage.findMany({
         where: { tournamentId },
         select: {
@@ -80,7 +80,11 @@ export class TournamentViewService {
         where: { stage: { tournamentId }, participants: { none: { isBye: true } } },
         _count: { _all: true },
       }),
+      this.prisma.participant.count({ where: { tournamentId, status: 'ACTIVE' } }),
     ]);
+    // Ronde suisse : les rondes à venir ne sont pas encore tirées, mais elles se joueront.
+    const swissTotal = (settings: unknown) =>
+      ((settings as { rounds?: number } | null)?.rounds ?? 0) * Math.floor(entrants / 2);
     const count = (stageId: string, status?: string) =>
       counts
         .filter((row) => row.stageId === stageId && (status === undefined || row.status === status))
@@ -92,7 +96,10 @@ export class TournamentViewService {
       // Une revanche de grande finale inutile (annulée) n'est pas un match à jouer.
       progress: {
         played: count(stage.id, 'COMPLETED'),
-        total: count(stage.id) - count(stage.id, 'CANCELLED'),
+        total:
+          stage.format === 'SWISS' && stage.status !== 'PENDING'
+            ? swissTotal(settings)
+            : count(stage.id) - count(stage.id, 'CANCELLED'),
       },
       groups: groups
         .filter((group) => group.stageId === stage.id)
