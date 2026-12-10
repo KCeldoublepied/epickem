@@ -2,6 +2,7 @@
 
 import { type KeyboardEvent, useId, useMemo, useRef, useState } from 'react';
 import {
+  groupName,
   type PublicParticipant,
   type PublicStage,
   STAGE_FORMAT_LABELS,
@@ -170,7 +171,9 @@ export function TournamentView({
         <div className={styles.toolbar}>
           {stage.groups.length > 1 && (
             <div className={styles.field}>
-              <label htmlFor={`${id}-poule`}>Poule</label>
+              <label htmlFor={`${id}-poule`}>
+                {stage.format === 'FREE_FOR_ALL' ? 'Lobby' : 'Poule'}
+              </label>
               <select
                 id={`${id}-poule`}
                 className={styles.input}
@@ -179,7 +182,7 @@ export function TournamentView({
               >
                 {stage.groups.map((label) => (
                   <option key={label} value={label}>
-                    Poule {label}
+                    {groupName(stage.format, label)}
                   </option>
                 ))}
               </select>
@@ -211,13 +214,14 @@ export function TournamentView({
         ) : (
           <Async loaded={stageMatches} what="les matchs">
             {(data) =>
-              tab === 'arbre' ? (
+              tab === 'arbre' && stage.format !== 'FREE_FOR_ALL' ? (
                 <BracketView
                   sections={sections}
                   participants={participantMap}
                   followed={followedHere}
                 />
-              ) : tab === 'matchs' ? (
+              ) : // FFA : pas d'arbre, les parties de chaque lobby en tiennent lieu.
+              tab !== 'classement' ? (
                 <MatchList
                   sections={sections}
                   participants={participantMap}

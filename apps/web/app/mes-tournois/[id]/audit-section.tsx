@@ -54,6 +54,12 @@ export function describe(entry: AuditEntry): string {
       return `Résultat saisi — ${result(entry.after)}.`;
     case 'match.result_corrected':
       return `Résultat corrigé — ${result(entry.before)}, devenu ${entry.after.scores[0]} – ${entry.after.scores[1]}.`;
+    case 'match.ranking_recorded': {
+      const ranking = (names: string[]) => names.map((name, index) => `${index + 1}. ${name}`);
+      return entry.before
+        ? `Classement corrigé — ${entry.after.round} : ${ranking(entry.after.ranking).join(', ')} (avant : ${entry.before.ranking.join(', ')}).`
+        : `Classement saisi — ${entry.after.round} : ${ranking(entry.after.ranking).join(', ')}.`;
+    }
   }
 }
 

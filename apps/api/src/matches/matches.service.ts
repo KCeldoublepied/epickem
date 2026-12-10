@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  groupName,
+  type MatchRankingInput,
   type MatchResultInput,
   roundLabel,
   STAGE_FORMAT_LABELS,
@@ -11,10 +13,13 @@ import {
 import {
   type BracketMatch,
   generateDoubleElimination,
+  generateFreeForAll,
   generateRoundRobin,
   generateSingleElimination,
   type GroupMatch,
+  type LobbyMatch,
   type MatchRef,
+  placementScore,
   pairSwissRound,
   type SwissPairing,
 } from '@epickem/tournament-engine';
@@ -76,21 +81,24 @@ async function saveSwissRound(
   }
 }
 
-/** Écrit le calendrier des poules : des matchs indépendants, sans exempt ni suivant. */
+/**
+ * Écrit le calendrier des poules, ou les parties des lobbies FFA : des matchs indépendants,
+ * sans exempt ni suivant.
+ */
 async function saveGroups(
   tx: Prisma.TransactionClient,
   stageId: string,
-  matches: readonly GroupMatch[],
+  matches: readonly (GroupMatch | LobbyMatch)[],
 ): Promise<void> {
   const ids = matches.map(() => randomUUID());
   await tx.match.createMany({
     data: matches.map((match, index) => ({
       id: ids[index] as string,
       stageId,
-      groupLabel: match.group,
+      groupLabel: 'group' in match ? match.group : match.lobby,
       round: match.round,
       position: match.position,
-      bestOf: match.bestOf,
+      bestOf: 'bestOf' in match ? match.bestOf : 1,
     })),
   });
   await tx.matchParticipant.createMany({
@@ -226,10 +234,9 @@ export class MatchesService {
       if (!stage) throw new ConflictException('Définissez d’abord la structure du tournoi');
       const parsed = stageInputSchema.safeParse(stage);
       const phase = parsed.success ? parsed.data : null;
-      if (!phase || phase.format === 'FREE_FOR_ALL') {
+      if (!phase) {
         throw new ConflictException(
-          `Une phase « ${STAGE_FORMAT_LABELS[stage.format]} » ne se lance pas encore : ` +
-            'élimination simple ou double, poules et ronde suisse seulement.',
+          `Les réglages de la phase « ${STAGE_FORMAT_LABELS[stage.format]} » sont incomplets`,
         );
       }
 
@@ -254,6 +261,8 @@ export class MatchesService {
           await saveSwissRound(tx, stage.id, 1, pairing, phase.settings.bestOf);
         } else if (phase.format === 'ROUND_ROBIN') {
           await saveGroups(tx, stage.id, generateRoundRobin(entrants, phase.settings).matches);
+        } else if (phase.format === 'FREE_FOR_ALL') {
+          await saveGroups(tx, stage.id, generateFreeForAll(entrants, phase.settings).matches);
         } else {
           const matches =
             phase.format === 'SINGLE_ELIMINATION'
@@ -408,6 +417,9 @@ export class MatchesService {
           'Ce match n’a pas lieu : la grande finale s’est jouée en un match',
         );
       }
+      if (match.stage.format === 'FREE_FOR_ALL') {
+        throw new ConflictException('Une partie FFA se saisit par son classement');
+      }
 
       const [first, second] = match.participants;
       if (!first?.participantId || !second?.participantId) {
@@ -524,7 +536,7 @@ export class MatchesService {
       });
       const result = (recorded: [number, number]) => ({
         round:
-          (match.groupLabel ? `Poule ${match.groupLabel} · ` : '') +
+          (match.groupLabel ? `${groupName(match.stage.format, match.groupLabel)} · ` : '') +
           roundLabel(
             match.stage.format,
             match.bracketSide,
@@ -560,20 +572,134 @@ export class MatchesService {
         });
       }
 
-      // shortcut: une seule phase lancée à la fois ; enchaîner les phases relève de #31.
-      const remaining = await tx.match.count({
-        where: { stageId: match.stageId, status: { notIn: ['COMPLETED', 'CANCELLED'] } },
-      });
-      // Ronde suisse : les rondes suivantes ne sont pas encore tirées.
-      const roundsLeft =
-        match.stage.format === 'SWISS' &&
-        match.round < ((match.stage.settings as { rounds?: number } | null)?.rounds ?? 0);
-      if (remaining === 0 && !roundsLeft) {
-        await tx.stage.update({ where: { id: match.stageId }, data: { status: 'COMPLETED' } });
-        await tx.tournament.update({ where: { id: tournamentId }, data: { status: 'COMPLETED' } });
-      }
+      await completeIfDone(tx, tournamentId, match);
     });
     this.live.bracketUpdated(tournamentId);
+  }
+
+  /**
+   * Classement d'une partie FFA (#30) : place et kills de chaque participant du lobby, d'où ses
+   * points. Les parties sont indépendantes : une correction est toujours possible.
+   */
+  async reportRanking(
+    userId: string,
+    tournamentId: string,
+    matchId: string,
+    { ranking }: MatchRankingInput,
+  ): Promise<void> {
+    await this.tournaments.assertOrganizer(userId, tournamentId);
+    await this.prisma.$transaction(async (tx) => {
+      const status = await lockStatus(tx, tournamentId);
+      if (status !== 'IN_PROGRESS' && status !== 'COMPLETED') {
+        throw new ConflictException('Lancez le tournoi avant de saisir des résultats');
+      }
+      const match = await tx.match.findFirst({
+        where: { id: matchId, stage: { tournamentId } },
+        select: {
+          stageId: true,
+          round: true,
+          groupLabel: true,
+          status: true,
+          stage: { select: { name: true, format: true, settings: true } },
+          participants: {
+            select: {
+              id: true,
+              participantId: true,
+              placement: true,
+              participant: { select: { displayName: true } },
+            },
+          },
+        },
+      });
+      if (!match) throw new NotFoundException('Match introuvable');
+      const parsed = stageInputSchema.safeParse(match.stage);
+      const phase = parsed.success ? parsed.data : null;
+      if (phase?.format !== 'FREE_FOR_ALL') {
+        throw new ConflictException('Seule une partie FFA se saisit par un classement');
+      }
+
+      // Tout le lobby, une fois chacun, aux places 1 à n.
+      const slots = new Map(match.participants.map((slot) => [slot.participantId, slot]));
+      const places = ranking.map((row) => row.placement).sort((a, b) => a - b);
+      if (
+        ranking.length !== slots.size ||
+        ranking.some((row) => !slots.has(row.participantId)) ||
+        new Set(ranking.map((row) => row.participantId)).size !== ranking.length ||
+        places.some((placement, index) => placement !== index + 1)
+      ) {
+        throw invalidData([
+          {
+            path: ['ranking'],
+            message: `Classez chacun des ${slots.size} participants du lobby, de la 1re à la ${slots.size}e place.`,
+          },
+        ]);
+      }
+
+      const { participants } = match;
+      const names = (placementOf: (slot: (typeof participants)[number]) => number | null) =>
+        [...participants]
+          .sort((a, b) => (placementOf(a) ?? 0) - (placementOf(b) ?? 0))
+          .map((slot) => slot.participant?.displayName ?? '');
+      const label = `${groupName('FREE_FOR_ALL', match.groupLabel ?? 'A')} · Partie ${match.round}`;
+      const before =
+        match.status === 'COMPLETED'
+          ? { round: label, ranking: names((slot) => slot.placement) }
+          : null;
+
+      for (const { participantId, placement, kills } of ranking) {
+        await tx.matchParticipant.update({
+          where: { id: slots.get(participantId)?.id },
+          data: {
+            placement,
+            score: kills,
+            points: placementScore(placement, kills, phase.settings),
+            isWinner: placement === 1,
+          },
+        });
+      }
+      await tx.match.update({
+        where: { id: matchId },
+        data: { status: 'COMPLETED', completedAt: new Date() },
+      });
+      const placementOf = new Map(ranking.map((row) => [row.participantId, row.placement]));
+      const winnerId = ranking.find((row) => row.placement === 1)?.participantId as string;
+      // Pronostic d'une partie FFA : le vainqueur seulement.
+      await resolvePredictions(tx, matchId, { winnerId, scores: {} });
+      await recordAudit(tx, {
+        action: 'match.ranking_recorded',
+        actorId: userId,
+        tournamentId,
+        entityType: 'match',
+        entityId: matchId,
+        before,
+        after: {
+          round: label,
+          ranking: names((slot) => placementOf.get(slot.participantId as string) ?? null),
+        },
+      });
+      await completeIfDone(tx, tournamentId, match);
+    });
+    this.live.bracketUpdated(tournamentId);
+  }
+}
+
+/** Dernier match de la phase joué : la phase et le tournoi sont terminés. */
+async function completeIfDone(
+  tx: Prisma.TransactionClient,
+  tournamentId: string,
+  match: { stageId: string; round: number; stage: { format: string; settings: unknown } },
+): Promise<void> {
+  // shortcut: une seule phase lancée à la fois ; enchaîner les phases relève de #31.
+  const remaining = await tx.match.count({
+    where: { stageId: match.stageId, status: { notIn: ['COMPLETED', 'CANCELLED'] } },
+  });
+  // Ronde suisse : les rondes suivantes ne sont pas encore tirées.
+  const roundsLeft =
+    match.stage.format === 'SWISS' &&
+    match.round < ((match.stage.settings as { rounds?: number } | null)?.rounds ?? 0);
+  if (remaining === 0 && !roundsLeft) {
+    await tx.stage.update({ where: { id: match.stageId }, data: { status: 'COMPLETED' } });
+    await tx.tournament.update({ where: { id: tournamentId }, data: { status: 'COMPLETED' } });
   }
 }
 

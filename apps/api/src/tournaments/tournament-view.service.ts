@@ -27,7 +27,14 @@ const MATCH_SELECT = {
   winnerNextMatchId: true,
   loserNextMatchId: true,
   participants: {
-    select: { participantId: true, isBye: true, score: true, isWinner: true },
+    select: {
+      participantId: true,
+      isBye: true,
+      score: true,
+      isWinner: true,
+      placement: true,
+      points: true,
+    },
     orderBy: { slot: 'asc' },
   },
 } satisfies Prisma.MatchSelect;
@@ -136,7 +143,10 @@ export class TournamentViewService {
   /** Matchs en cours, prochains matchs dont les adversaires sont connus, derniers résultats. */
   async schedule(slug: string): Promise<TournamentSchedule> {
     const tournamentId = await this.tournaments.findPublicId(slug);
-    const select = { ...MATCH_SELECT, stage: { select: { order: true, name: true } } };
+    const select = {
+      ...MATCH_SELECT,
+      stage: { select: { order: true, name: true, format: true } },
+    };
     const inTournament = { stage: { tournamentId } };
     const [live, upcoming, recent] = await Promise.all([
       this.prisma.match.findMany({

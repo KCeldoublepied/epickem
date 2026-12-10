@@ -1,4 +1,4 @@
-import { eliminationStandings, tableStandings } from '@epickem/tournament-engine';
+import { eliminationStandings, ffaStandings, tableStandings } from '@epickem/tournament-engine';
 import {
   BRACKET_SIDE_LABELS,
   type BracketSide,
@@ -79,10 +79,12 @@ export function podium(
 ): { place: number; participantId: string }[] {
   const rows = isElimination(format)
     ? eliminationStandings(matches, true).map((row) => ({ ...row, place: row.placement }))
-    : tableStandings(matches, table?.points, table?.tieBreaker).map((row) => ({
-        ...row,
-        place: row.rank,
-      }));
+    : format === 'FREE_FOR_ALL'
+      ? ffaStandings(matches).map((row) => ({ ...row, place: row.rank }))
+      : tableStandings(matches, table?.points, table?.tieBreaker).map((row) => ({
+          ...row,
+          place: row.rank,
+        }));
   return rows.flatMap(({ place, participantId }) =>
     place !== null && place <= 3 ? [{ place, participantId }] : [],
   );
@@ -145,6 +147,16 @@ export function matchSummary(
   match: PublicMatch,
   participants: ReadonlyMap<string, PublicParticipant>,
 ): string {
+  // Partie FFA : le classement, ou la liste des participants avant la partie.
+  if (match.slots.some((slot) => slot.placement !== null) || match.slots.length > 2) {
+    if (match.status !== 'COMPLETED') {
+      return `${match.slots.map((slot) => slotName(slot, participants)).join(', ')} : ${matchStatusText(match).toLowerCase()}`;
+    }
+    return [...match.slots]
+      .sort((x, y) => (x.placement ?? Infinity) - (y.placement ?? Infinity))
+      .map((slot) => `${ordinal(slot.placement ?? 0)} ${slotName(slot, participants)}`)
+      .join(', ');
+  }
   const [a, b] = match.slots;
   const [nameA, nameB] = [slotName(a, participants), slotName(b, participants)];
   const winner = match.slots.find((slot) => slot.isWinner);

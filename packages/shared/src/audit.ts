@@ -12,6 +12,7 @@ export const AUDIT_ACTIONS = [
   'swiss.round_paired',
   'match.result_recorded',
   'match.result_corrected',
+  'match.ranking_recorded',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -21,6 +22,13 @@ export interface AuditMatchResult {
   round: string;
   players: [string, string];
   scores: [number, number];
+}
+
+/** Classement d'une partie FFA : noms dans l'ordre des places. */
+export interface AuditMatchRanking {
+  /** « Lobby A · Partie 2 ». */
+  round: string;
+  ranking: string[];
 }
 
 /** Instantanés de chaque action : `before` puis `after`. */
@@ -33,6 +41,8 @@ export interface AuditSnapshots {
   'seeds.updated': { before: { order: string[] }; after: { order: string[] } };
   'swiss.round_paired': { before: null; after: { round: number; bye: string | null } };
   'match.result_recorded': { before: null; after: AuditMatchResult };
+  /** Classement FFA saisi (`before` null) ou corrigé. */
+  'match.ranking_recorded': { before: AuditMatchRanking | null; after: AuditMatchRanking };
   'match.result_corrected': { before: AuditMatchResult; after: AuditMatchResult };
 }
 
