@@ -668,6 +668,28 @@
   color: var(--epk-on-primary);
 }
 
+.overviewActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.secondaryAction {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 8px;
+  border: 1px solid var(--epk-border);
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--epk-text);
+}
+
+.secondaryAction:hover {
+  background: var(--epk-surface);
+}
+
 .tiles {
   margin: 0;
   display: grid;
