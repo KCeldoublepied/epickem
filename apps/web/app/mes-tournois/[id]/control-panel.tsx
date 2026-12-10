@@ -87,7 +87,9 @@ function Progress({
 }) {
   const byId = useMemo(() => new Map(participants.map((item) => [item.id, item])), [participants]);
   // Les matchs contre un exempt ne se jouent pas : ils ne comptent pas.
-  const real = matches.filter((match) => !match.slots.some((slot) => slot.isBye));
+  const real = matches.filter(
+    (match) => match.status !== 'CANCELLED' && !match.slots.some((slot) => slot.isBye),
+  );
   const played = real.filter((match) => match.status === 'COMPLETED').length;
   const ready = real.filter(isReady).sort((a, b) => a.round - b.round || a.position - b.position);
   const labelOf = roundLabelOf(format, matches);

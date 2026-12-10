@@ -322,6 +322,9 @@ model Match {
   /// Match où va le vainqueur, et le perdant en double élimination.
   winnerNextMatchId String?      @map("winner_next_match_id") @db.Uuid
   loserNextMatchId  String?      @map("loser_next_match_id") @db.Uuid
+  /// Place (1 ou 2) occupée dans le match suivant ; vide pour un tournoi importé ou ancien.
+  winnerNextSlot    Int?         @map("winner_next_slot")
+  loserNextSlot     Int?         @map("loser_next_slot")
   externalId        String?      @map("external_id")
 
   stage           Stage              @relation(fields: [stageId], references: [id], onDelete: Cascade)

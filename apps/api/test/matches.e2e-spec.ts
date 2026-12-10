@@ -158,7 +158,7 @@ describe('lancement et résultats', () => {
       .post(`/tournaments/${ids.pools}/start`)
       .set(as('organizer'))
       .expect(409);
-    expect((pools.body as ApiError).message).toContain('seule l’élimination simple');
+    expect((pools.body as ApiError).message).toContain('ne se lance pas encore');
   });
 
   it('génère l’arbre : exempts qualifiés d’office, petite finale, inscriptions closes', async () => {

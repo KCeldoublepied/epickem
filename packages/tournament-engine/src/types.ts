@@ -4,12 +4,18 @@
  * matchs se désignent par leur tour et leur position, et l'API les traduit en `Match.id`.
  */
 
-import type { StageInput } from '@epickem/shared';
+import type { BracketSide, StageInput } from '@epickem/shared';
 
 /** Réglages d'une phase à élimination simple, tels que validés par `stageInputSchema`. */
 export type SingleEliminationSettings = Extract<
   StageInput,
   { format: 'SINGLE_ELIMINATION' }
+>['settings'];
+
+/** Réglages d'une phase à double élimination. */
+export type DoubleEliminationSettings = Extract<
+  StageInput,
+  { format: 'DOUBLE_ELIMINATION' }
 >['settings'];
 
 /**
@@ -24,6 +30,8 @@ export interface Entrant {
 
 /** Un match d'une phase, désigné par son tour et sa position (`Match.round`, `Match.position`). */
 export interface MatchRef {
+  /** Côté de l'arbre en double élimination (`Match.bracketSide`) ; absent en simple. */
+  side?: BracketSide;
   /** Tour, à partir de 1. */
   round: number;
   /** Position dans le tour, à partir de 1. */
@@ -65,5 +73,17 @@ export interface SingleEliminationState {
   /** Nombre de tours de l'arbre principal (finale comprise). */
   rounds: number;
   /** Matchs triés par tour puis par position. */
+  matches: BracketMatch[];
+}
+
+/**
+ * État complet d'une phase à double élimination : tableau gagnant, tableau perdant et grande
+ * finale (avec, si réglé, son match de revanche), chaque match portant son `side`.
+ */
+export interface DoubleEliminationState {
+  size: number;
+  /** Tours du tableau gagnant ; le tableau perdant en compte 2 × (rounds − 1). */
+  rounds: number;
+  /** Tableau gagnant, puis perdant, puis grande finale ; par tour et par position. */
   matches: BracketMatch[];
 }
