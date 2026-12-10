@@ -236,7 +236,7 @@ function MatchLine({
   );
 }
 
-/** Plein écran du navigateur, s'il le permet ; le bouton disparaît une fois en plein écran. */
+/** Plein écran du navigateur, s'il le permet, et retour à l'affichage normal. */
 function FullscreenButton() {
   const [fullscreen, setFullscreen] = useState(false);
   useEffect(() => {
@@ -244,14 +244,19 @@ function FullscreenButton() {
     document.addEventListener('fullscreenchange', sync);
     return () => document.removeEventListener('fullscreenchange', sync);
   }, []);
-  if (fullscreen) return null;
+  // En plein écran, le bouton reste pour en sortir : Échap n'est pas une évidence pour tous.
   return (
     <button
       type="button"
       className={styles.fullscreen}
-      onClick={() => void document.documentElement.requestFullscreen?.()}
+      aria-keyshortcuts={fullscreen ? 'Escape' : undefined}
+      onClick={() =>
+        void (fullscreen
+          ? document.exitFullscreen?.()
+          : document.documentElement.requestFullscreen?.())
+      }
     >
-      Plein écran
+      {fullscreen ? 'Quitter le plein écran (Échap)' : 'Plein écran'}
     </button>
   );
 }
