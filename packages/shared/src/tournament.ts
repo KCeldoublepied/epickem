@@ -206,6 +206,7 @@ export interface TournamentDetail {
   gameSettings: GameSettings;
   /** Phases de la compétition, dans l'ordre. */
   stages: StageDetail[];
+  /** null pour un tournoi importé : il est en lecture seule. */
   organizer: { id: string; username: string; displayName: string } | null;
   createdAt: string;
   updatedAt: string;
@@ -233,6 +234,8 @@ export type TournamentSummary = Pick<
 > & {
   /** Joueurs ou équipes engagés dans le tournoi. */
   participantCount: number;
+  /** Source d'un tournoi importé, avec le lien vers sa page d'origine ; null s'il est interne. */
+  source: { connector: string; url: string } | null;
 };
 
 /** Pagination par curseur : passer `nextCursor` en `cursor` pour la page suivante. */
@@ -241,6 +244,20 @@ export const listQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 export type ListQuery = z.infer<typeof listQuerySchema>;
+
+/** Statuts d'un tournoi publié : visible par d'autres que son organisateur. */
+export const PUBLISHED_STATUSES = ['REGISTRATION', 'IN_PROGRESS', 'COMPLETED'] as const;
+
+/** Paramètres de `GET /tournaments`. */
+export const publicListQuerySchema = listQuerySchema.extend({
+  /** Un ou plusieurs statuts séparés par des virgules : `IN_PROGRESS,REGISTRATION`. */
+  status: z
+    .string()
+    .transform((value) => value.split(','))
+    .pipe(z.array(z.enum(PUBLISHED_STATUSES)).min(1).max(PUBLISHED_STATUSES.length))
+    .optional(),
+});
+export type PublicListQuery = z.infer<typeof publicListQuerySchema>;
 
 export interface Page<T> {
   items: T[];

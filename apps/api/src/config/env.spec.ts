@@ -11,7 +11,12 @@ describe('validateEnv', () => {
       WEB_ORIGIN: 'http://localhost:3000',
       COOKIE_SECURE: true,
       AUTH_RATE_LIMIT: 10,
+      TRUST_PROXY_HOPS: 1,
     });
+  });
+
+  it('lit le nombre de proxys devant l’API', () => {
+    expect(validateEnv({ DATABASE_URL, TRUST_PROXY_HOPS: '2' }).TRUST_PROXY_HOPS).toBe(2);
   });
 
   it('lit COOKIE_SECURE comme un booléen', () => {

@@ -6,9 +6,12 @@ import { AuthModule } from './auth/auth.module';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { createValidationPipe } from './common/validation.pipe';
 import { ConfigModule } from './config/config.module';
+import { ConnectorsModule } from './connectors/connectors.module';
 import { Env } from './config/env';
 import { GamesModule } from './games/games.module';
 import { HealthController } from './health/health.controller';
+import { LeaderboardsModule } from './leaderboards/leaderboards.module';
+import { MatchesModule } from './matches/matches.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { TeamsModule } from './teams/teams.module';
 import { TournamentsModule } from './tournaments/tournaments.module';
@@ -17,7 +20,17 @@ import { UsersModule } from './users/users.module';
 z.config(z.locales.fr());
 
 @Module({
-  imports: [PrismaModule, AuthModule, UsersModule, GamesModule, TournamentsModule, TeamsModule],
+  imports: [
+    PrismaModule,
+    AuthModule,
+    UsersModule,
+    GamesModule,
+    TournamentsModule,
+    TeamsModule,
+    ConnectorsModule,
+    LeaderboardsModule,
+    MatchesModule,
+  ],
   controllers: [HealthController],
   providers: [
     { provide: APP_PIPE, useValue: createValidationPipe() },

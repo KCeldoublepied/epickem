@@ -99,7 +99,8 @@ export function RegistrationAction({ tournament, context, onChange }: Registrati
   const selectedTeam = teamId ?? teams[0]?.id;
   const isTeam = tournament.participantType === 'TEAM';
 
-  if (context === undefined || (!mine && !isOpen)) return null;
+  // Tournoi importé : en lecture seule, on s'y inscrit sur son site d'origine.
+  if (tournament.source || context === undefined || (!mine && !isOpen)) return null;
   if (context === null) {
     return (
       <Link href="/connexion" className={styles.secondaryLink}>

@@ -17,6 +17,20 @@ export const envSchema = z.object({
   COOKIE_SECURE: z.stringbool().default(true),
   /** Tentatives d'inscription ou de connexion autorisées par minute et par adresse IP. */
   AUTH_RATE_LIMIT: z.coerce.number().int().positive().default(10),
+  /**
+   * Nombre de proxys devant l'API, pour lire la vraie adresse IP du client dans X-Forwarded-For
+   * (limite de tentatives). 1 : l'hébergeur seul (Render). 2 : le site relaie aussi l'API (Vercel
+   * puis Render) ; avec 1, tous les visiteurs partageraient l'adresse IP de Vercel.
+   * Limite connue avec 2 : une requête envoyée directement à Render (sans Vercel) peut fournir
+   * une fausse adresse dans X-Forwarded-For et contourner la limite de tentatives.
+   * Un domaine personnalisé (site et API sous le même domaine, sans relais) la supprimerait.
+   */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(1),
+  /**
+   * Jeton de l'API start.gg (https://start.gg/admin/profile/developer). Facultatif : absent
+   * ou vide, l'API démarre et seul l'import start.gg répond 503.
+   */
+  STARTGG_API_KEY: z.string().trim().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

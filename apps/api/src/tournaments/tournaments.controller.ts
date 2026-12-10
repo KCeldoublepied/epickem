@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Post,
   Put,
@@ -14,16 +15,23 @@ import { ApiBearerAuth, ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import {
   type CreateTournamentInput,
   createTournamentSchema,
-  type ListQuery,
-  listQuerySchema,
   type Page,
+  type PublicListQuery,
+  publicListQuerySchema,
+  type PublicParticipant,
+  type PublicStage,
+  type StageMatches,
+  type StageMatchesQuery,
+  stageMatchesQuerySchema,
   type TournamentDetail,
+  type TournamentSchedule,
   type TournamentSettingsInput,
   tournamentSettingsSchema,
   type TournamentSummary,
 } from '@epickem/shared';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser, Public } from '../auth/auth.decorators';
+import { TournamentViewService } from './tournament-view.service';
 import { TournamentsService } from './tournaments.service';
 
 @ApiTags('tournaments')
@@ -31,11 +39,16 @@ import { TournamentsService } from './tournaments.service';
 @ApiBearerAuth()
 @Controller('tournaments')
 export class TournamentsController {
-  constructor(private readonly tournaments: TournamentsService) {}
+  constructor(
+    private readonly tournaments: TournamentsService,
+    private readonly view: TournamentViewService,
+  ) {}
 
   @Public()
   @Get()
-  list(@Query({ schema: listQuerySchema }) query: ListQuery): Promise<Page<TournamentSummary>> {
+  list(
+    @Query({ schema: publicListQuerySchema }) query: PublicListQuery,
+  ): Promise<Page<TournamentSummary>> {
     return this.tournaments.listPublic(query);
   }
 
@@ -44,6 +57,37 @@ export class TournamentsController {
   @Get(':slug')
   findBySlug(@Param('slug') slug: string): Promise<TournamentSummary> {
     return this.tournaments.findBySlug(slug);
+  }
+
+  /** Phases du tournoi, avec leurs poules et leur nombre de matchs. */
+  @Public()
+  @Get(':slug/stages')
+  stages(@Param('slug') slug: string): Promise<PublicStage[]> {
+    return this.view.stages(slug);
+  }
+
+  /** Arbre ou matchs d'une phase, éventuellement d'une seule poule. */
+  @Public()
+  @Get(':slug/stages/:order/matches')
+  stageMatches(
+    @Param('slug') slug: string,
+    @Param('order', ParseIntPipe) order: number,
+    @Query({ schema: stageMatchesQuerySchema }) { group }: StageMatchesQuery,
+  ): Promise<StageMatches> {
+    return this.view.stageMatches(slug, order, group);
+  }
+
+  @Public()
+  @Get(':slug/participants')
+  participants(@Param('slug') slug: string): Promise<PublicParticipant[]> {
+    return this.view.participants(slug);
+  }
+
+  /** Matchs en cours, à venir et derniers résultats. */
+  @Public()
+  @Get(':slug/schedule')
+  schedule(@Param('slug') slug: string): Promise<TournamentSchedule> {
+    return this.view.schedule(slug);
   }
 
   /** Création rapide : nom, début et fin. Le reste se règle ensuite avec PUT /tournaments/:id. */

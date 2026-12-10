@@ -67,13 +67,17 @@ describe('tournois', () => {
   }
 
   /** Parcourt toutes les pages d'une liste : la base peut contenir d'autres tournois. */
-  async function listAll(path: string, as?: string): Promise<TournamentSummary[]> {
+  async function listAll(
+    path: string,
+    as?: string,
+    filter: { status?: string } = {},
+  ): Promise<TournamentSummary[]> {
     const items: TournamentSummary[] = [];
     let cursor: string | null = null;
     do {
       const req = http()
         .get(path)
-        .query({ limit: 50, ...(cursor && { cursor }) });
+        .query({ limit: 50, ...filter, ...(cursor && { cursor }) });
       const res = await (as ? req.set(bearer(as)) : req).expect(200);
       const page = res.body as Page<TournamentSummary>;
       items.push(...page.items);
@@ -542,6 +546,25 @@ describe('tournois', () => {
       const unlisted = await ready(`Caché ${run}`, { visibility: 'UNLISTED' });
       await publish(unlisted.id).expect(200);
       expect(ids(await listAll('/tournaments'))).not.toContain(unlisted.id);
+    });
+
+    it('filtre la liste publique par statut', async () => {
+      const { id } = await ready(`Filtré ${run}`);
+      await publish(id).expect(200);
+      const listed = async (status: string) =>
+        ids(await listAll('/tournaments', undefined, { status }));
+
+      expect(await listed('REGISTRATION')).toContain(id);
+      expect(await listed('IN_PROGRESS')).not.toContain(id);
+
+      await prisma.tournament.update({ where: { id }, data: { status: 'IN_PROGRESS' } });
+      expect(await listed('IN_PROGRESS')).toContain(id);
+      expect(await listed('IN_PROGRESS,REGISTRATION')).toContain(id);
+      expect(await listed('COMPLETED')).not.toContain(id);
+
+      // Un brouillon ne se demande pas, même explicitement.
+      await http().get('/tournaments').query({ status: 'DRAFT' }).expect(400);
+      await http().get('/tournaments').query({ status: 'n-importe-quoi' }).expect(400);
     });
 
     it('réserve la publication à l’organisateur, une seule fois', async () => {

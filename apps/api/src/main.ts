@@ -6,6 +6,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { validateEnv } from './config/env';
+import { LiveAdapter } from './live/live.adapter';
 import { DOCS_PATH, setupSwagger } from './swagger';
 
 // En local, charge le .env à la racine du monorepo. Dans Docker, il n'existe pas :
@@ -17,11 +18,12 @@ async function bootstrap(): Promise<void> {
   const env = validateEnv(process.env);
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(env));
-  // Derrière le proxy de l'hébergeur : l'adresse IP du client (limite de tentatives de
-  // connexion) est lue dans X-Forwarded-For, sinon toutes les requêtes auraient celle du proxy.
-  app.set('trust proxy', 1);
+  // Derrière le ou les proxys (hébergeur, relais du site) : l'adresse IP du client (limite de
+  // tentatives de connexion) est lue dans X-Forwarded-For, sinon toutes les requêtes auraient celle du proxy.
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
   // credentials : le navigateur envoie le cookie de session au site autorisé.
   app.enableCors({ origin: env.WEB_ORIGIN, credentials: true });
+  app.useWebSocketAdapter(new LiveAdapter(app, env.WEB_ORIGIN));
   setupSwagger(app);
 
   await app.listen(env.PORT);

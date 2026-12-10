@@ -16,6 +16,8 @@ import {
   normalizeGameSettings,
   type Page,
   publicationIssues,
+  PUBLISHED_STATUSES,
+  type PublicListQuery,
   type StageDetail,
   type TournamentDetail,
   type TournamentSettingsInput,
@@ -85,6 +87,7 @@ const SUMMARY_SELECT = {
   customFields: true,
   game: { select: { id: true, slug: true, name: true } },
   organizer: { select: { id: true, username: true, displayName: true } },
+  source: { select: { connector: true, url: true } },
   _count: { select: { participants: true } },
 } satisfies Prisma.TournamentSelect;
 
@@ -96,8 +99,16 @@ type SummaryRow = Prisma.TournamentGetPayload<{ select: typeof SUMMARY_SELECT }>
  */
 const PUBLIC_LISTING = {
   visibility: 'PUBLIC',
-  status: { in: ['REGISTRATION', 'IN_PROGRESS', 'COMPLETED'] },
+  status: { in: [...PUBLISHED_STATUSES] },
 } satisfies Prisma.TournamentWhereInput;
+
+/** Tournoi ouvert par son lien : publié, et public ou non répertorié. */
+const byLink = (slug: string) =>
+  ({
+    slug,
+    visibility: { in: ['PUBLIC', 'UNLISTED'] },
+    status: PUBLIC_LISTING.status,
+  }) satisfies Prisma.TournamentWhereInput;
 
 /** Statuts dans lesquels l'organisateur peut encore modifier le tournoi. */
 const EDITABLE_STATUSES: TournamentStatus[] = ['DRAFT', 'REGISTRATION'];
@@ -163,16 +174,28 @@ export class TournamentsService {
   /** Tournoi accessible par son lien, même non répertorié : c'est l'accès sur invitation. */
   async findBySlug(slug: string): Promise<TournamentSummary> {
     const row = await this.prisma.tournament.findFirst({
-      where: { slug, visibility: { in: ['PUBLIC', 'UNLISTED'] }, status: PUBLIC_LISTING.status },
+      where: byLink(slug),
       select: SUMMARY_SELECT,
     });
     if (!row) throw new NotFoundException('Tournoi introuvable');
     return toTournamentSummary(row);
   }
 
-  listPublic(query: ListQuery): Promise<Page<TournamentSummary>> {
-    return this.page(query, PUBLIC_LISTING, [
-      { startsAt: { sort: 'asc', nulls: 'last' } },
+  /** Identifiant d'un tournoi accessible par son lien, avec la même règle que findBySlug. */
+  async findPublicId(slug: string): Promise<string> {
+    const row = await this.prisma.tournament.findFirst({
+      where: byLink(slug),
+      select: { id: true },
+    });
+    if (!row) throw new NotFoundException('Tournoi introuvable');
+    return row.id;
+  }
+
+  /** Liste publique, filtrée par statut si demandé ; les tournois terminés, du plus récent. */
+  listPublic({ status, ...query }: PublicListQuery): Promise<Page<TournamentSummary>> {
+    const finishedOnly = status?.length === 1 && status[0] === 'COMPLETED';
+    return this.page(query, { ...PUBLIC_LISTING, ...(status && { status: { in: status } }) }, [
+      { startsAt: { sort: finishedOnly ? 'desc' : 'asc', nulls: 'last' } },
       { createdAt: 'desc' },
       { id: 'asc' },
     ]);

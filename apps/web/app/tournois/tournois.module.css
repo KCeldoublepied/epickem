@@ -106,6 +106,20 @@
   overflow-wrap: anywhere;
 }
 
+/* Titre cliquable : toujours souligné, pour se lire comme un lien sans dépendre de sa couleur. */
+.cardLink {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--epk-border);
+  text-decoration-thickness: 1px;
+}
+
+.cardLink:hover,
+.cardLink:focus-visible {
+  color: var(--epk-link);
+  text-decoration-color: currentColor;
+}
+
 .details {
   margin: 0;
   display: grid;
@@ -219,6 +233,46 @@
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* Lien en forme de bouton principal : `.secondaryLink` donne la forme, ceci la couleur. */
+.secondaryLink.primary {
+  border: 0;
+  background: var(--epk-primary);
+  color: var(--epk-on-primary);
+}
+
+.secondaryLink.primary:hover {
+  background: var(--epk-primary-hover);
+}
+
+/* Filtres de la liste : boutons à bascule, l'état est dit par aria-pressed et par le style. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--epk-border);
+  background: transparent;
+  color: var(--epk-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filter:hover {
+  background: var(--epk-surface);
+}
+
+.filter[aria-pressed='true'] {
+  background: var(--epk-primary);
+  border-color: var(--epk-primary);
+  color: var(--epk-on-primary);
 }
 
 @media (max-width: 720px) {
