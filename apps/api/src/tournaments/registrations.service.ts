@@ -13,6 +13,7 @@ import {
   type TournamentEntryInput,
   type TournamentRegistration,
 } from '@epickem/shared';
+import { recordAudit } from '../audit/audit';
 import type { AuthUser } from '../auth/auth-user';
 import { isUniqueViolation } from '../auth/auth.service';
 import type { Prisma } from '../generated/prisma/client';
@@ -137,13 +138,13 @@ async function admit(
   return { status: 'ACCEPTED', waitlistPosition: null, participantId: id } as const;
 }
 
-/** Donne les places libres aux premiers de la liste d'attente. */
+/** Donne les places libres aux premiers de la liste d'attente ; renvoie leurs noms. */
 async function fillFreeSeats(
   tx: Prisma.TransactionClient,
   { id: tournamentId, maxParticipants }: LockedTournament,
   where: Prisma.RegistrationWhereInput = {},
-): Promise<void> {
-  if (maxParticipants === null) return;
+): Promise<string[]> {
+  if (maxParticipants === null) return [];
   const count = await tx.participant.count({ where: { tournamentId } });
   const next = await tx.registration.findMany({
     where: { ...where, tournamentId, status: 'WAITLISTED' },
@@ -161,6 +162,7 @@ async function fillFreeSeats(
       data: { status: 'ACCEPTED', waitlistPosition: null, participantId },
     });
   }
+  return next.map((registration) => toEntrant(registration).displayName);
 }
 
 /**
@@ -375,7 +377,7 @@ export class RegistrationsService {
       }
       const absents = await tx.registration.findMany({
         where: { tournamentId, status: 'ACCEPTED', checkedInAt: null },
-        select: { id: true, participantId: true },
+        select: { ...ENTRANT_SELECT, participantId: true },
       });
       await tx.registration.updateMany({
         where: { id: { in: absents.map(({ id }) => id) } },
@@ -384,7 +386,16 @@ export class RegistrationsService {
       await tx.participant.deleteMany({
         where: { id: { in: absents.flatMap(({ participantId: id }) => id ?? []) } },
       });
-      await fillFreeSeats(tx, tournament, { checkedInAt: { not: null } });
+      const promoted = await fillFreeSeats(tx, tournament, { checkedInAt: { not: null } });
+      await recordAudit(tx, {
+        action: 'checkin.closed',
+        actorId: userId,
+        tournamentId,
+        entityType: 'tournament',
+        entityId: tournamentId,
+        before: null,
+        after: { removed: absents.map((absent) => toEntrant(absent).displayName), promoted },
+      });
     });
   }
 
@@ -435,10 +446,18 @@ export class RegistrationsService {
       }
       assertNotStarted(tournament);
 
-      await tx.registration.update({
-        where: { id: registrationId },
-        data:
-          status === 'ACCEPTED' ? await admit(tx, tournament, toEntrant(registration)) : { status },
+      const entrant = toEntrant(registration);
+      // Acceptée sans place libre, une inscription part en liste d'attente : c'est ce qui compte.
+      const data = status === 'ACCEPTED' ? await admit(tx, tournament, entrant) : { status };
+      await tx.registration.update({ where: { id: registrationId }, data });
+      await recordAudit(tx, {
+        action: 'registration.reviewed',
+        actorId: userId,
+        tournamentId,
+        entityType: 'registration',
+        entityId: registrationId,
+        before: null,
+        after: { name: entrant.displayName, status: data.status },
       });
     });
   }
@@ -452,6 +471,15 @@ export class RegistrationsService {
     await this.tournaments.assertOrganizer(userId, tournamentId);
     await this.prisma.$transaction(async (tx) => {
       assertNotStarted(await lockTournament(tx, tournamentId));
+      const seeded = () =>
+        tx.participant
+          .findMany({
+            where: { tournamentId, seed: { not: null } },
+            orderBy: { seed: 'asc' },
+            select: { displayName: true },
+          })
+          .then((rows) => rows.map(({ displayName }) => displayName));
+      const before = await seeded();
       for (const [index, id] of participantIds.entries()) {
         const { count } = await tx.participant.updateMany({
           where: { id, tournamentId },
@@ -459,6 +487,15 @@ export class RegistrationsService {
         });
         if (count === 0) throw new NotFoundException('Participant introuvable');
       }
+      await recordAudit(tx, {
+        action: 'seeds.updated',
+        actorId: userId,
+        tournamentId,
+        entityType: 'tournament',
+        entityId: tournamentId,
+        before: { order: before },
+        after: { order: await seeded() },
+      });
     });
   }
 }

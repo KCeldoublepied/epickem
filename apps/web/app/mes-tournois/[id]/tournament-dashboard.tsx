@@ -38,6 +38,7 @@ import {
 import { CustomFieldsEditor } from './custom-fields-editor';
 import { GameSection, teamPatch } from './game-section';
 import { RegistrationsSection } from './registrations-section';
+import { AuditSection } from './audit-section';
 import { ControlPanel } from './control-panel';
 import { NextStep } from './next-step';
 import { ResultsSection } from './results-section';
@@ -368,7 +369,9 @@ function Dashboard({ initial, games, justCreated }: DashboardProps) {
       <div className={styles.layout}>
         <nav aria-label="Réglages du tournoi" className={styles.nav}>
           <ul>
-            {SECTIONS.filter(([id]) => id !== 'results' || launched).map(([id, label]) => {
+            {SECTIONS.filter(
+              ([id]) => (id !== 'results' || launched) && (id !== 'journal' || status !== 'DRAFT'),
+            ).map(([id, label]) => {
               const count = errorCounts[id];
               return (
                 <li key={id}>
@@ -392,10 +395,12 @@ function Dashboard({ initial, games, justCreated }: DashboardProps) {
           </ul>
         </nav>
 
-        {section === 'overview' || section === 'results' ? (
+        {section === 'overview' || section === 'results' || section === 'journal' ? (
           // Hors du formulaire : ses champs sont désactivés une fois le tournoi lancé.
           <div className={styles.content}>
-            {section === 'results' ? (
+            {section === 'journal' ? (
+              <AuditSection tournamentId={tournament.id} />
+            ) : section === 'results' ? (
               <ResultsSection
                 tournamentId={tournament.id}
                 format={tournament.stages[0]?.format ?? 'SINGLE_ELIMINATION'}

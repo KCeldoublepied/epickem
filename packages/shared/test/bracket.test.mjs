@@ -5,6 +5,12 @@ import { describe, it } from 'node:test';
 import { roundLabel, stageMatchesQuerySchema } from '../dist/index.js';
 
 describe('roundLabel', () => {
+  it('reconnaît la petite finale : match 2 du dernier tour d’une élimination simple', () => {
+    assert.equal(roundLabel('SINGLE_ELIMINATION', null, 3, 0, 2), 'Petite finale');
+    assert.equal(roundLabel('SINGLE_ELIMINATION', null, 3, 0, 1), 'Finale');
+    assert.equal(roundLabel('DOUBLE_ELIMINATION', 'WINNERS', 3, 0, 2), 'Finale gagnants');
+  });
+
   it('nomme les tours d’une élimination simple depuis la finale', () => {
     const labels = [3, 2, 1, 0].map((fromEnd) =>
       roundLabel('SINGLE_ELIMINATION', null, 4 - fromEnd, fromEnd),
