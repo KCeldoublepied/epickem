@@ -9,6 +9,8 @@ import {
   importTournamentSchema,
   type TournamentSummary,
 } from '@epickem/shared';
+import type { AuthUser } from '../auth/auth-user';
+import { CurrentUser } from '../auth/auth.decorators';
 import { ImportService } from './import.service';
 
 /**
@@ -34,8 +36,9 @@ export class ImportsController {
   /** Importe le tournoi de cette adresse ; s'il l'a déjà été, met ses données à jour. */
   @Post()
   import(
+    @CurrentUser() user: AuthUser,
     @Body({ schema: importTournamentSchema }) { url }: ImportTournamentInput,
   ): Promise<TournamentSummary> {
-    return this.imports.importFromUrl(url);
+    return this.imports.importFromUrl(url, user.id);
   }
 }
