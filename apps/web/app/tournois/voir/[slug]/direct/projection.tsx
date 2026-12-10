@@ -7,6 +7,7 @@ import {
   LIVE_EVENTS,
   type PublicMatch,
   type PublicParticipant,
+  groupName,
   type PublicStage,
   type ScheduledMatch,
   type StageMatches,
@@ -16,7 +17,7 @@ import {
 
 import { useLive } from '../../../../live';
 import { useApi } from '../../../../use-api';
-import { formatDateTime, ordinal, slotName } from '../bracket-model';
+import { formatDateTime, matchSummary, ordinal, slotName } from '../bracket-model';
 import { Podium } from '../podium';
 import { defaultStage } from '../tournament-view';
 import styles from './projection.module.css';
@@ -208,8 +209,16 @@ function MatchLine({
   const done = match.status === 'COMPLETED';
   const context =
     'stage' in match
-      ? `${match.stage.name}${match.groupLabel ? ` · Poule ${match.groupLabel}` : ''}`
+      ? `${match.stage.name}${match.groupLabel ? ` · ${groupName(match.stage.format, match.groupLabel)}` : ''}`
       : '';
+  if (match.slots.length > 2) {
+    return (
+      <>
+        <p className={styles.context}>{context}</p>
+        <p>{matchSummary(match, participants)}</p>
+      </>
+    );
+  }
   return (
     <>
       <p className={styles.context}>

@@ -68,7 +68,7 @@ pnpm --filter @epickem/api db:seed      # ajoute les jeux, puis les données de 
 ```
 
 Données de démo (#54, `apps/api/prisma/demo.ts`), toutes inventées : une ronde suisse terminée,
-une double élimination en cours, une FFA aux inscriptions, deux tournois start.gg importés, et
+une double élimination en cours, une FFA en cours, deux tournois start.gg importés, et
 douze pronostiqueurs (`demo_…`) aux pronostics et Pick'em résolus. Le déploiement les charge aussi
 en ligne ; un tournoi de démo déjà présent n'est pas modifié.
 

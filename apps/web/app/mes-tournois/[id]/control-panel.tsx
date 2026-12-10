@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  groupName,
   type Leaderboard,
   type PublicMatch,
   type PublicStage,
@@ -143,9 +144,11 @@ function Progress({
   const ready = real.filter(isReady).sort((a, b) => a.round - b.round || a.position - b.position);
   const roundOf = roundLabelOf(format, matches);
   const labelOf = (match: PublicMatch) =>
-    (match.groupLabel ? `Poule ${match.groupLabel} · ` : '') + roundOf(match);
-  // Plusieurs poules : pas de podium commun, chaque poule a son classement.
-  const groups = new Set(matches.map((match) => match.groupLabel)).size;
+    (match.groupLabel ? `${groupName(format, match.groupLabel)} · ` : '') + roundOf(match);
+  // Plusieurs poules : pas de podium commun, chaque poule a son classement. En FFA, les points
+  // de tous les lobbies se comparent : un seul classement.
+  const groups =
+    format === 'FREE_FOR_ALL' ? 1 : new Set(matches.map((match) => match.groupLabel)).size;
 
   return (
     <>
@@ -196,6 +199,7 @@ function Progress({
                 <p className={styles.matchContext}>{labelOf(match)}</p>
                 <MatchResult
                   tournamentId={tournamentId}
+                  format={format}
                   match={match}
                   participants={byId}
                   onSaved={onSaved}
