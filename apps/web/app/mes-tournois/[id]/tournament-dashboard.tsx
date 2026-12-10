@@ -38,6 +38,8 @@ import {
 import { CustomFieldsEditor } from './custom-fields-editor';
 import { GameSection, teamPatch } from './game-section';
 import { RegistrationsSection } from './registrations-section';
+import { ControlPanel } from './control-panel';
+import { NextStep } from './next-step';
 import { ResultsSection } from './results-section';
 import { StructureFlow } from './structure-flow';
 import { participantUnit, StructureSection } from './structure-section';
@@ -121,8 +123,7 @@ function Dashboard({ initial, games, justCreated }: DashboardProps) {
   const [tournament, setTournament] = useState(initial);
   const [draft, setDraft] = useState(() => toDraft(initial));
   const [saved, setSaved] = useState(() => snapshot(toDraft(initial)));
-  const started = initial.status === 'IN_PROGRESS' || initial.status === 'COMPLETED';
-  const [section, setSection] = useState<SectionId>(started ? 'results' : 'overview');
+  const [section, setSection] = useState<SectionId>('overview');
   const [errors, setErrors] = useState<FieldErrors>({});
   const [alert, setAlert] = useState<ReactNode>(null);
   const [notice, setNotice] = useState<string | null>(
@@ -287,7 +288,7 @@ function Dashboard({ initial, games, justCreated }: DashboardProps) {
       setTournament(result);
       setConfirmStart(false);
       setAlert(null);
-      setSection('results');
+      setSection('overview');
       setNotice('Tournoi lancé : l’arbre est publié. Saisissez les résultats au fil des matchs.');
     } catch (cause) {
       setConfirmStart(false);
@@ -297,6 +298,18 @@ function Dashboard({ initial, games, justCreated }: DashboardProps) {
   }
 
   const props: SectionProps = { draft, update, errors, games };
+  /** Statut à jour après un résultat (le dernier match termine le tournoi) ; échec sans gravité. */
+  const refresh = () =>
+    void apiFetch<TournamentDetail>(`/me/tournaments/${tournament.id}`).then(
+      setTournament,
+      () => undefined,
+    );
+
+  /** Page du tournoi, une fois publié ; un tournoi privé n'en a pas. */
+  const publicLink =
+    status !== 'DRAFT' && tournament.visibility !== 'PRIVATE'
+      ? `/tournois/voir/${tournament.slug}`
+      : null;
 
   return (
     <>
@@ -307,27 +320,34 @@ function Dashboard({ initial, games, justCreated }: DashboardProps) {
             {STATUS_LABELS[status]}
           </span>
         </div>
-        {status === 'DRAFT' && (
-          <button
-            type="button"
-            className={formStyles.submit}
-            disabled={pending !== null || missing.length > 0}
-            onClick={() => void handlePublish()}
-          >
-            {pending === 'publish' ? 'Publication…' : 'Publier'}
-          </button>
-        )}
-        {status === 'REGISTRATION' && !confirmStart && (
-          <button
-            type="button"
-            className={formStyles.submit}
-            disabled={pending !== null || dirty}
-            aria-describedby={dirty ? 'lancement-aide' : undefined}
-            onClick={() => setConfirmStart(true)}
-          >
-            Lancer le tournoi
-          </button>
-        )}
+        <div className={styles.headerActions}>
+          {publicLink && (
+            <Link href={publicLink} className={styles.publicLink}>
+              Voir la page publique
+            </Link>
+          )}
+          {status === 'DRAFT' && (
+            <button
+              type="button"
+              className={formStyles.submit}
+              disabled={pending !== null || missing.length > 0}
+              onClick={() => void handlePublish()}
+            >
+              {pending === 'publish' ? 'Publication…' : 'Publier'}
+            </button>
+          )}
+          {status === 'REGISTRATION' && !confirmStart && (
+            <button
+              type="button"
+              className={formStyles.submit}
+              disabled={pending !== null || dirty}
+              aria-describedby={dirty ? 'lancement-aide' : undefined}
+              onClick={() => setConfirmStart(true)}
+            >
+              Lancer le tournoi
+            </button>
+          )}
+        </div>
       </div>
       {status === 'REGISTRATION' && dirty && !confirmStart && (
         <p id="lancement-aide" className={formStyles.hint}>
@@ -342,14 +362,7 @@ function Dashboard({ initial, games, justCreated }: DashboardProps) {
         />
       )}
 
-      <div role="alert">
-        {!editable && (
-          <div className={formStyles.alert}>
-            <p>Ce tournoi est {STATUS_LABELS[status].toLowerCase()} : il ne se modifie plus.</p>
-          </div>
-        )}
-        {alert && <div className={formStyles.alert}>{alert}</div>}
-      </div>
+      <div role="alert">{alert && <div className={formStyles.alert}>{alert}</div>}</div>
       <div role="status">{notice && <div className={formStyles.success}>{notice}</div>}</div>
 
       <div className={styles.layout}>
@@ -379,13 +392,41 @@ function Dashboard({ initial, games, justCreated }: DashboardProps) {
           </ul>
         </nav>
 
-        {section === 'results' ? (
+        {section === 'overview' || section === 'results' ? (
           // Hors du formulaire : ses champs sont désactivés une fois le tournoi lancé.
           <div className={styles.content}>
-            <ResultsSection
-              tournamentId={tournament.id}
-              format={tournament.stages[0]?.format ?? 'SINGLE_ELIMINATION'}
-            />
+            {section === 'results' ? (
+              <ResultsSection
+                tournamentId={tournament.id}
+                format={tournament.stages[0]?.format ?? 'SINGLE_ELIMINATION'}
+                onResult={refresh}
+              />
+            ) : (
+              <>
+                {launched && (
+                  <ControlPanel
+                    tournament={tournament}
+                    onShowResults={() => goTo('results')}
+                    onResult={refresh}
+                  />
+                )}
+                {status === 'REGISTRATION' && (
+                  <NextStep
+                    tournamentId={tournament.id}
+                    canStart={!dirty && pending === null}
+                    onStart={() => setConfirmStart(true)}
+                    onReview={() => goTo('registrations')}
+                  />
+                )}
+                <Overview
+                  draft={draft}
+                  games={games}
+                  missing={status === 'DRAFT' ? missing : null}
+                  publicLink={publicLink && `${window.location.origin}${publicLink}`}
+                  goTo={goTo}
+                />
+              </>
+            )}
           </div>
         ) : (
           <form
@@ -397,20 +438,13 @@ function Dashboard({ initial, games, justCreated }: DashboardProps) {
               void handleSave();
             }}
           >
+            {!editable && (
+              <p className={styles.readOnly}>
+                Tournoi {STATUS_LABELS[status].toLowerCase()} : ses réglages restent consultables
+                mais ne se modifient plus.
+              </p>
+            )}
             <fieldset className={formStyles.sections} disabled={!editable || pending !== null}>
-              {section === 'overview' && (
-                <Overview
-                  draft={draft}
-                  games={games}
-                  missing={status === 'DRAFT' ? missing : null}
-                  publicLink={
-                    status !== 'DRAFT' && tournament.visibility !== 'PRIVATE'
-                      ? `${window.location.origin}/tournois/voir/${tournament.slug}`
-                      : null
-                  }
-                  goTo={goTo}
-                />
-              )}
               {section === 'general' && <GeneralSection {...props} />}
               {section === 'game' && <GameSection {...props} />}
               {section === 'participants' && <ParticipantsSection {...props} />}

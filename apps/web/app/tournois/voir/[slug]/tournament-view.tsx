@@ -10,7 +10,7 @@ import {
 } from '@epickem/shared';
 
 import { LeaderboardView } from '../../../classements/leaderboard-view';
-import { Async, ErrorAlert, Loading, useApi } from '../../../use-api';
+import { Async, ErrorAlert, type Loaded, Loading, useApi } from '../../../use-api';
 import { bracketSections, byName } from './bracket-model';
 import { BracketView } from './bracket-view';
 import { MatchList } from './match-list';
@@ -27,7 +27,7 @@ const TABS = [
   { id: 'participants', label: 'Participants' },
   { id: 'pronostiqueurs', label: 'Pronostiqueurs' },
 ] as const;
-type TabId = (typeof TABS)[number]['id'];
+export type TabId = (typeof TABS)[number]['id'];
 
 /** Onglets qui montrent une phase : on y choisit la phase, la poule et le participant suivi. */
 const STAGE_TABS: TabId[] = ['arbre', 'matchs', 'classement'];
@@ -39,7 +39,7 @@ const STAGE_STATUS_LABELS: Record<PublicStage['status'], string> = {
 };
 
 /** Phase montrée d'abord : celle en cours, sinon la dernière qui a des matchs. */
-function defaultStage(stages: PublicStage[]): PublicStage | undefined {
+export function defaultStage(stages: PublicStage[]): PublicStage | undefined {
   return (
     stages.find((stage) => stage.status === 'IN_PROGRESS' && stage.matchCount > 0) ??
     [...stages].reverse().find((stage) => stage.matchCount > 0) ??
@@ -57,6 +57,10 @@ export function TournamentView({
   version,
   leaderboardVersion,
   announce,
+  stages,
+  schedule,
+  tab,
+  onTabChange: setTab,
 }: {
   slug: string;
   /** Incrémentée quand les résultats changent : les vues rechargent leurs données. */
@@ -64,16 +68,19 @@ export function TournamentView({
   /** Incrémentée quand les points des pronostiqueurs changent. */
   leaderboardVersion: number;
   announce: (messages: string[]) => void;
+  /** Chargés par la page, qui les montre aussi dans son résumé. */
+  stages: Loaded<PublicStage[]>;
+  schedule: Loaded<TournamentSchedule>;
+  tab: TabId;
+  onTabChange: (tab: TabId) => void;
 }) {
   const base = `/tournaments/${encodeURIComponent(slug)}`;
   const id = useId();
-  const [tab, setTab] = useState<TabId>('arbre');
   const [stageOrder, setStageOrder] = useState<number | null>(null);
   const [group, setGroup] = useState<string | null>(null);
   const [followed, setFollowed] = useState<string | null>(null);
   const tabRefs = useRef(new Map<TabId, HTMLButtonElement>());
 
-  const stages = useApi<PublicStage[]>(`${base}/stages`, version);
   const stage =
     stages.data?.find((item) => item.order === stageOrder) ?? defaultStage(stages.data ?? []);
   const activeGroup = stage?.groups.length
@@ -88,10 +95,6 @@ export function TournamentView({
         (activeGroup === null ? '' : `?${new URLSearchParams({ group: activeGroup })}`)
       : null;
   const stageMatches = useApi<StageMatches>(matchesPath, version);
-  const schedule = useApi<TournamentSchedule>(
-    tab === 'planning' ? `${base}/schedule` : null,
-    version,
-  );
   const participants = useApi<PublicParticipant[]>(
     tab === 'participants' ? `${base}/participants` : null,
     version,

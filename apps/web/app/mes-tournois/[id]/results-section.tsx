@@ -1,6 +1,6 @@
 'use client';
 
-import { type FormEvent, useId, useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import {
   type PublicMatch,
   type PublicParticipant,
@@ -22,9 +22,12 @@ import styles from './dashboard.module.css';
 export function ResultsSection({
   tournamentId,
   format,
+  onResult,
 }: {
   tournamentId: string;
   format: StageFormat;
+  /** Après chaque résultat : le tournoi a pu se terminer. */
+  onResult: () => void;
 }) {
   const [version, setVersion] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
@@ -49,6 +52,7 @@ export function ResultsSection({
             onSaved={(summary) => {
               setNotice(`Résultat enregistré : ${summary}.`);
               setVersion((value) => value + 1);
+              onResult();
             }}
           />
         )}
@@ -97,7 +101,11 @@ function Rounds({
   );
 }
 
-function MatchResult({
+/** Match à saisir : ses deux adversaires sont connus et il n'est pas encore joué. */
+export const isReady = (match: PublicMatch) =>
+  match.status !== 'COMPLETED' && match.slots.every((slot) => slot.participantId !== null);
+
+export function MatchResult({
   tournamentId,
   match,
   participants,
@@ -110,12 +118,13 @@ function MatchResult({
 }) {
   const id = useId();
   const [editing, setEditing] = useState(false);
-  const [scores, setScores] = useState(['', '']);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   // Après un enregistrement, le formulaire disparaît : le focus va sur « Corriger » dès qu'il
   // s'affiche, sinon il retomberait au début de la page.
   const focusCorrect = useRef(false);
+  // À l'inverse, en ouvrant une correction, le focus va sur le score enregistré.
+  const focusChoice = useRef(false);
 
   const [a, b] = match.slots;
   const names = [slotName(a, participants), slotName(b, participants)] as const;
@@ -147,8 +156,8 @@ function MatchResult({
             type="button"
             className={styles.small}
             onClick={() => {
-              setScores([String(a.score ?? ''), String(b.score ?? '')]);
               setError(null);
+              focusChoice.current = true;
               setEditing(true);
             }}
           >
@@ -163,25 +172,18 @@ function MatchResult({
     );
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const values = scores.map((value) => (value.trim() === '' ? NaN : Number(value)));
-    if (values.some((value) => !Number.isInteger(value))) {
-      setError('Indiquez les manches gagnées par chacun.');
-      return;
-    }
+  async function save(scores: [number, number]) {
     setPending(true);
     setError(null);
     try {
       await apiFetch<void>(`/tournaments/${tournamentId}/matches/${match.id}/result`, {
         method: 'PUT',
-        body: JSON.stringify({ scores: values }),
+        body: JSON.stringify({ scores }),
       });
-      const [first, second] = values as [number, number];
-      const [winner, loser] = first > second ? [names[0], names[1]] : [names[1], names[0]];
+      const [winner, loser] = scores[0] > scores[1] ? [names[0], names[1]] : [names[1], names[0]];
       setEditing(false);
       focusCorrect.current = true;
-      onSaved(`${winner} bat ${loser} ${Math.max(first, second)} à ${Math.min(first, second)}`);
+      onSaved(`${winner} bat ${loser} ${Math.max(...scores)} à ${Math.min(...scores)}`);
     } catch (cause) {
       setError(
         cause instanceof ApiRequestError
@@ -193,53 +195,76 @@ function MatchResult({
     }
   }
 
+  // Tous les scores possibles du format, vainqueur d'abord : 2-0 et 2-1 en BO3. Un clic suffit,
+  // et un score impossible ne peut pas être saisi.
+  const outcomes = (winner: 0 | 1) =>
+    Array.from({ length: needed }, (_, loserScore) =>
+      winner === 0 ? ([needed, loserScore] as const) : ([loserScore, needed] as const),
+    );
+  const isCurrent = (scores: readonly [number, number]) =>
+    match.status === 'COMPLETED' && a.score === scores[0] && b.score === scores[1];
+
   return (
-    <form className={styles.resultForm} onSubmit={(event) => void submit(event)} noValidate>
-      <fieldset aria-describedby={`${id}-aide ${id}-erreur`} disabled={pending}>
-        <legend>
-          {names[0]} contre {names[1]}
-        </legend>
-        <p id={`${id}-aide`} className={formStyles.hint}>
-          En {match.bestOf} manche{match.bestOf > 1 ? 's' : ''} : {needed} pour gagner.
-        </p>
-        <div className={styles.resultFields}>
-          {names.map((name, index) => (
-            <div key={index} className={formStyles.field}>
-              <label className={formStyles.label} htmlFor={`${id}-score-${index}`}>
-                Manches de {name}
-              </label>
-              <input
-                id={`${id}-score-${index}`}
-                className={formStyles.input}
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={needed}
-                value={scores[index]}
-                aria-invalid={error ? true : undefined}
-                onChange={(event) =>
-                  setScores((current) =>
-                    current.map((value, i) => (i === index ? event.target.value : value)),
-                  )
-                }
-              />
+    <fieldset
+      ref={(fieldset) => {
+        if (!fieldset || !focusChoice.current) return;
+        focusChoice.current = false;
+        fieldset.querySelector<HTMLElement>('[aria-pressed="true"], button')?.focus();
+      }}
+      className={styles.resultForm}
+      aria-describedby={`${id}-aide`}
+      disabled={pending}
+    >
+      <legend>
+        {names[0]} contre {names[1]}
+      </legend>
+      <p id={`${id}-aide`} className={formStyles.hint}>
+        {pending
+          ? 'Enregistrement…'
+          : `En ${match.bestOf} manche${match.bestOf > 1 ? 's' : ''} : choisissez le score final.`}
+      </p>
+      <div className={styles.outcomes}>
+        {([0, 1] as const).map((winner) => (
+          <div
+            key={winner}
+            role="group"
+            aria-label={`Victoire de ${names[winner]}`}
+            className={styles.outcomeGroup}
+          >
+            <p className={styles.outcomeTitle}>{names[winner]} gagne</p>
+            <div className={styles.stageButtons}>
+              {outcomes(winner).map((scores) => (
+                <button
+                  key={scores.join('-')}
+                  type="button"
+                  className={styles.outcome}
+                  aria-pressed={isCurrent(scores) || undefined}
+                  onClick={() => void save([scores[0], scores[1]])}
+                >
+                  {Math.max(...scores)} – {Math.min(...scores)}
+                </button>
+              ))}
             </div>
-          ))}
-        </div>
-        <p id={`${id}-erreur`} role="alert" className={formStyles.fieldError}>
-          {error}
-        </p>
-        <div className={styles.stageButtons}>
-          <button type="submit" className={styles.small}>
-            {pending ? 'Enregistrement…' : 'Enregistrer le résultat'}
+          </div>
+        ))}
+      </div>
+      <p role="alert" className={formStyles.fieldError}>
+        {error}
+      </p>
+      {editing && (
+        <div>
+          <button
+            type="button"
+            className={styles.small}
+            onClick={() => {
+              focusCorrect.current = true;
+              setEditing(false);
+            }}
+          >
+            Annuler la correction
           </button>
-          {editing && (
-            <button type="button" className={styles.small} onClick={() => setEditing(false)}>
-              Annuler
-            </button>
-          )}
         </div>
-      </fieldset>
-    </form>
+      )}
+    </fieldset>
   );
 }

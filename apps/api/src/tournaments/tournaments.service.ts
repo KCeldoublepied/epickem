@@ -16,6 +16,8 @@ import {
   normalizeGameSettings,
   type Page,
   publicationIssues,
+  PUBLISHED_STATUSES,
+  type PublicListQuery,
   type StageDetail,
   type TournamentDetail,
   type TournamentSettingsInput,
@@ -90,13 +92,6 @@ const SUMMARY_SELECT = {
 } satisfies Prisma.TournamentSelect;
 
 type SummaryRow = Prisma.TournamentGetPayload<{ select: typeof SUMMARY_SELECT }>;
-
-/** Statuts d'un tournoi publié : visible par d'autres que son organisateur. */
-export const PUBLISHED_STATUSES = [
-  'REGISTRATION',
-  'IN_PROGRESS',
-  'COMPLETED',
-] as const satisfies TournamentStatus[];
 
 /**
  * Tournois de la liste publique : publics et publiés. Les brouillons ne sont visibles que
@@ -196,9 +191,11 @@ export class TournamentsService {
     return row.id;
   }
 
-  listPublic(query: ListQuery): Promise<Page<TournamentSummary>> {
-    return this.page(query, PUBLIC_LISTING, [
-      { startsAt: { sort: 'asc', nulls: 'last' } },
+  /** Liste publique, filtrée par statut si demandé ; les tournois terminés, du plus récent. */
+  listPublic({ status, ...query }: PublicListQuery): Promise<Page<TournamentSummary>> {
+    const finishedOnly = status?.length === 1 && status[0] === 'COMPLETED';
+    return this.page(query, { ...PUBLIC_LISTING, ...(status && { status: { in: status } }) }, [
+      { startsAt: { sort: finishedOnly ? 'desc' : 'asc', nulls: 'last' } },
       { createdAt: 'desc' },
       { id: 'asc' },
     ]);

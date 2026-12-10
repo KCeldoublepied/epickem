@@ -1,14 +1,15 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type {
-  GlobalLeaderboardQuery,
-  Leaderboard,
-  LeaderboardEntry,
-  LeaderboardQuery,
-  SeasonSummary,
+import {
+  type GlobalLeaderboardQuery,
+  type Leaderboard,
+  type LeaderboardEntry,
+  type LeaderboardQuery,
+  PUBLISHED_STATUSES,
+  type SeasonSummary,
 } from '@epickem/shared';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { PUBLISHED_STATUSES, TournamentsService } from '../tournaments/tournaments.service';
+import { TournamentsService } from '../tournaments/tournaments.service';
 
 /**
  * Tournois qui comptent dans les classements de saison et général : ceux de la liste publique.

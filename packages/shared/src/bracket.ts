@@ -15,6 +15,8 @@ export interface PublicStage {
   format: StageFormat;
   status: StageStatus;
   matchCount: number;
+  /** Matchs joués et à jouer, sans ceux contre un exempt : l'avancement de la phase. */
+  progress: { played: number; total: number };
   /** Poules de la phase, dans l'ordre ; vide si elle n'en a pas. */
   groups: string[];
 }

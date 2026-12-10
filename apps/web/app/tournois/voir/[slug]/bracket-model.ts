@@ -1,3 +1,4 @@
+import { eliminationStandings, tableStandings } from '@epickem/tournament-engine';
 import {
   BRACKET_SIDE_LABELS,
   type BracketSide,
@@ -71,6 +72,32 @@ export function bracketSections(format: StageFormat, matches: PublicMatch[]): Br
       title: double ? BRACKET_SIDE_LABELS[key as BracketSide] : null,
       rounds: [...(sections.get(key)?.values() ?? [])],
     }));
+}
+
+/** Trois premières places d'une phase terminée, partagées en cas d'égalité. */
+export function podium(
+  format: StageFormat,
+  matches: PublicMatch[],
+): { place: number; participantId: string }[] {
+  const rows = isElimination(format)
+    ? eliminationStandings(matches, true).map((row) => ({ ...row, place: row.placement }))
+    : tableStandings(matches).map((row) => ({ ...row, place: row.rank }));
+  return rows.flatMap(({ place, participantId }) =>
+    place !== null && place <= 3 ? [{ place, participantId }] : [],
+  );
+}
+
+/** Nom du tour de chaque match, comme dans l'arbre : « Demi-finales », « Petite finale »… */
+export function roundLabelOf(
+  format: StageFormat,
+  matches: PublicMatch[],
+): (match: PublicMatch) => string {
+  const labels = new Map(
+    bracketSections(format, matches).flatMap((section) =>
+      section.rounds.flatMap((round) => round.matches.map((match) => [match.id, round.label])),
+    ),
+  );
+  return (match) => labels.get(match.id) ?? '';
 }
 
 /** Nom d'un participant d'une place de match, ou de ce qui l'occupera. */

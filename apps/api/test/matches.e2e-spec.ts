@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ApiError, StageMatches, TournamentDetail } from '@epickem/shared';
+import type { ApiError, PublicStage, StageMatches, TournamentDetail } from '@epickem/shared';
 import { AppModule } from '../src/app.module';
 import { validateEnv } from '../src/config/env';
 import type { Prisma } from '../src/generated/prisma/client';
@@ -46,6 +46,11 @@ describe('lancement et résultats', () => {
       .put(`/tournaments/${ids.main}/matches/${matchId}/result`)
       .set(as('organizer'))
       .send({ scores });
+  /** Avancement de la phase tel que la page publique l'affiche. */
+  const progress = async () =>
+    (
+      (await http().get(`/tournaments/principal-${run}/stages`).expect(200)).body as PublicStage[]
+    )[0]?.progress;
   const seedOf = (participantId: string | null) =>
     [...seeds].find(([, id]) => id === participantId)?.[0] ?? null;
   const players = async (round: number, position: number) =>
@@ -184,9 +189,10 @@ describe('lancement et résultats', () => {
     expect(await players(2, 2)).toEqual([2, 3]);
     expect((await matchAt(3, 2)).bestOf).toBe(3);
 
-    // Les exempts ne sont pas des résultats à annoncer.
+    // Les exempts ne sont pas des résultats à annoncer, ni des matchs à jouer.
     const schedule = await http().get(`/tournaments/principal-${run}/schedule`).expect(200);
     expect(schedule.body).toMatchObject({ recent: [] });
+    expect(await progress()).toEqual({ played: 0, total: 5 });
 
     await http().post(`/tournaments/${ids.main}/start`).set(as('organizer')).expect(409);
     const update = await prisma.stage.findFirstOrThrow({ where: { tournamentId: ids.main } });
@@ -275,6 +281,7 @@ describe('lancement et résultats', () => {
     expect(await status()).toBe('COMPLETED');
     const stage = await prisma.stage.findFirstOrThrow({ where: { tournamentId: ids.main } });
     expect(stage.status).toBe('COMPLETED');
+    expect(await progress()).toEqual({ played: 5, total: 5 });
 
     // La finale se corrige encore : aucun match ne la suit.
     await report((await matchAt(3, 1)).id, [0, 2]).expect(204);

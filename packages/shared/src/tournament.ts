@@ -245,6 +245,20 @@ export const listQuerySchema = z.object({
 });
 export type ListQuery = z.infer<typeof listQuerySchema>;
 
+/** Statuts d'un tournoi publié : visible par d'autres que son organisateur. */
+export const PUBLISHED_STATUSES = ['REGISTRATION', 'IN_PROGRESS', 'COMPLETED'] as const;
+
+/** Paramètres de `GET /tournaments`. */
+export const publicListQuerySchema = listQuerySchema.extend({
+  /** Un ou plusieurs statuts séparés par des virgules : `IN_PROGRESS,REGISTRATION`. */
+  status: z
+    .string()
+    .transform((value) => value.split(','))
+    .pipe(z.array(z.enum(PUBLISHED_STATUSES)).min(1).max(PUBLISHED_STATUSES.length))
+    .optional(),
+});
+export type PublicListQuery = z.infer<typeof publicListQuerySchema>;
+
 export interface Page<T> {
   items: T[];
   /** null quand il n'y a plus rien à charger. */

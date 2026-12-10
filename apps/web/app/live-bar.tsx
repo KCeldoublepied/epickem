@@ -7,31 +7,35 @@ import styles from './tournois/voir/[slug]/tournament-view.module.css';
 
 /** Délai minimal entre deux annonces : les nouveautés reçues entre-temps sont regroupées. */
 const ANNOUNCE_EVERY_MS = 10_000;
+/** Attente avant une annonce : les nouvelles d'un même rechargement arrivent ensemble. */
+const GATHER_MS = 400;
 
 /**
- * Annonces aux lecteurs d'écran (ADR-0005, 03-A) : la première tout de suite, les suivantes
- * regroupées toutes les 10 secondes pour ne pas noyer l'écoute. Désactivables (WCAG 2.2.4).
+ * Annonces aux lecteurs d'écran (ADR-0005, 03-A) : la première presque tout de suite, les
+ * suivantes regroupées toutes les 10 secondes pour ne pas noyer l'écoute. Désactivables
+ * (WCAG 2.2.4). Un message `last` (fin du tournoi…) passe après les autres du même groupe.
  */
 export function useAnnouncer() {
   const [current, setCurrent] = useState({ id: 0, text: '' });
   const [enabled, setEnabled] = useState(true);
   const queue = useRef<string[]>([]);
+  const tail = useRef<string[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastAt = useRef(0);
 
   const announce = useCallback(
-    (messages: string[]) => {
+    (messages: string[], { last = false } = {}) => {
       if (!enabled || messages.length === 0) return;
-      queue.current.push(...messages);
+      (last ? tail : queue).current.push(...messages);
       if (timer.current !== null) return;
       timer.current = setTimeout(
         () => {
           timer.current = null;
           lastAt.current = Date.now();
-          const text = queue.current.splice(0).join(' ');
+          const text = [...queue.current.splice(0), ...tail.current.splice(0)].join(' ');
           setCurrent((previous) => ({ id: previous.id + 1, text }));
         },
-        Math.max(0, lastAt.current + ANNOUNCE_EVERY_MS - Date.now()),
+        Math.max(GATHER_MS, lastAt.current + ANNOUNCE_EVERY_MS - Date.now()),
       );
     },
     [enabled],

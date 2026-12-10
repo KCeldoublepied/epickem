@@ -56,7 +56,7 @@ export class TournamentViewService {
 
   async stages(slug: string): Promise<PublicStage[]> {
     const tournamentId = await this.tournaments.findPublicId(slug);
-    const [stages, groups] = await Promise.all([
+    const [stages, groups, counts] = await Promise.all([
       this.prisma.stage.findMany({
         where: { tournamentId },
         select: {
@@ -73,10 +73,20 @@ export class TournamentViewService {
         by: ['stageId', 'groupLabel'],
         where: { stage: { tournamentId }, groupLabel: { not: null } },
       }),
+      this.prisma.match.groupBy({
+        by: ['stageId', 'status'],
+        where: { stage: { tournamentId }, participants: { none: { isBye: true } } },
+        _count: { _all: true },
+      }),
     ]);
+    const count = (stageId: string, status?: string) =>
+      counts
+        .filter((row) => row.stageId === stageId && (status === undefined || row.status === status))
+        .reduce((sum, row) => sum + row._count._all, 0);
     return stages.map(({ _count, ...stage }) => ({
       ...stage,
       matchCount: _count.matches,
+      progress: { played: count(stage.id, 'COMPLETED'), total: count(stage.id) },
       groups: groups
         .filter((group) => group.stageId === stage.id)
         .map((group) => group.groupLabel as string)

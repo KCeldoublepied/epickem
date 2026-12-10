@@ -85,31 +85,54 @@ export function eliminationStandings(
     return value;
   };
 
+  // Petite finale : un match sans suivant où l'on n'arrive qu'en perdant (demi-finales). Elle
+  // départage deux participants éliminés au même tour : son vainqueur prend la meilleure place.
+  const reachedByWinning = new Set(matches.flatMap((match) => match.winnerNextMatchId ?? []));
+  const feederOf = (match: StandingMatch) =>
+    byId.has(match.winnerNextMatchId ?? '') || reachedByWinning.has(match.id)
+      ? undefined
+      : matches.find((other) => other.loserNextMatchId === match.id);
+
   const wins = new Map<string, number>();
   const losses = new Map<string, number>();
-  const eliminatedAt = new Map<string, number>();
+  /** Fin de parcours : tour de l'élimination (0 = finale), puis rang dans une petite finale. */
+  const finished = new Map<string, { at: number; tier: number }>();
+  /** Qualifiés pour une petite finale pas encore jouée : leur place n'est pas connue. */
+  const pending = new Map<string, { at: number; tier: number }>();
+  const finish = (id: string, at: number, tier = 1) => {
+    const current = finished.get(id);
+    if (!current || at < current.at) finished.set(id, { at, tier });
+  };
+
   for (const match of matches) {
+    const feeder = feederOf(match);
     const outcome = result(match);
+    if (feeder && !outcome) {
+      for (const { participantId } of match.slots) {
+        if (participantId) pending.set(participantId, { at: distance(feeder), tier: 0 });
+      }
+    }
     if (!outcome) continue;
     const { winner, loser } = outcome;
     wins.set(winner.participantId, (wins.get(winner.participantId) ?? 0) + 1);
     losses.set(loser.participantId, (losses.get(loser.participantId) ?? 0) + 1);
-    if (!byId.has(match.loserNextMatchId ?? '')) {
-      const at = distance(match);
-      eliminatedAt.set(
-        loser.participantId,
-        Math.min(at, eliminatedAt.get(loser.participantId) ?? at),
-      );
+    if (feeder) {
+      finish(winner.participantId, distance(feeder), 0);
+      finish(loser.participantId, distance(feeder), 1);
+    } else if (!byId.has(match.loserNextMatchId ?? '')) {
+      finish(loser.participantId, distance(match));
     }
   }
 
   const participants = participantsOf(matches);
-  const alive = participants.filter((id) => !eliminatedAt.has(id));
+  const contenders = participants.filter((id) => !finished.has(id) && !pending.has(id));
+  const ahead = (a: { at: number; tier: number }, b: { at: number; tier: number }) =>
+    a.at < b.at || (a.at === b.at && a.tier < b.tier);
   const placement = (id: string): number | null => {
-    const at = eliminatedAt.get(id);
-    if (at === undefined) return completed && alive.length === 1 ? 1 : null;
-    const better = [...eliminatedAt.values()].filter((other) => other < at).length;
-    return 1 + alive.length + better;
+    const mine = finished.get(id);
+    if (!mine) return pending.has(id) || !completed || contenders.length !== 1 ? null : 1;
+    const others = [...finished.values(), ...pending.values()];
+    return 1 + contenders.length + others.filter((other) => ahead(other, mine)).length;
   };
 
   return participants
