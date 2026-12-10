@@ -11,7 +11,8 @@ import { PrismaService } from '../src/prisma/prisma.service';
 
 // Tests sur une vraie base PostgreSQL : lancement d'un tournoi interne et saisie des résultats.
 const DOMAIN = 'matches.e2e.test';
-const run = Date.now().toString(36);
+// Lettre propre au fichier : deux fichiers lancés dans la même milliseconde ne se mélangent pas.
+const run = `m${Date.now().toString(36)}`;
 const PASSWORD = 'mot de passe solide';
 
 describe('lancement et résultats', () => {
@@ -112,7 +113,8 @@ describe('lancement et résultats', () => {
     } as const;
     ids.main = await tournament('principal', elimination, 5);
     ids.solo = await tournament('seul', elimination, 1);
-    ids.pools = await tournament('poules', { format: 'ROUND_ROBIN', settings: {} }, 4);
+    // Format pas encore lancé par le moteur : le FFA (#30).
+    ids.pools = await tournament('ffa', { format: 'FREE_FOR_ALL', settings: {} }, 4);
 
     for (const name of ['p1', 'p2', 'p3']) {
       const user = await prisma.user.create({

@@ -154,6 +154,14 @@ export function eliminationStandings(
 export function tableStandings(
   matches: readonly StandingMatch[],
   points: TablePoints = { win: 3, draw: 1, loss: 0 },
+  /**
+   * Départage des égalités de points (#28, #29) :
+   * - `SCORE_DIFFERENCE` : différence de manches, puis manches gagnées ;
+   * - `HEAD_TO_HEAD` : d'abord les matchs entre les ex æquo (points, puis différence), puis
+   *   comme ci-dessus ;
+   * - `BUCHHOLZ` (ronde suisse) : d'abord la somme des points des adversaires rencontrés.
+   */
+  tieBreaker: 'SCORE_DIFFERENCE' | 'HEAD_TO_HEAD' | 'BUCHHOLZ' = 'SCORE_DIFFERENCE',
 ): TableStanding[] {
   const rows = new Map<string, Omit<TableStanding, 'rank'>>(
     participantsOf(matches).map((participantId) => [
@@ -196,16 +204,59 @@ export function tableStandings(
     });
   }
 
-  const key = (row: Omit<TableStanding, 'rank'>) =>
-    [row.points, row.scoreFor - row.scoreAgainst, row.scoreFor] as const;
-  const sorted = [...rows.values()].sort((a, b) => {
-    const [x, y] = [key(a), key(b)];
-    return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
-  });
-  return sorted.map((row, index) => {
-    const first = sorted.findIndex((other) =>
-      key(other).every((value, i) => value === key(row)[i]),
+  const completed = matches.filter(
+    (match) =>
+      match.status === 'COMPLETED' && match.slots.filter((slot) => slot.participantId).length === 2,
+  );
+  const opponents = (id: string) =>
+    completed.flatMap((match) =>
+      match.slots.some((slot) => slot.participantId === id)
+        ? match.slots.flatMap((slot) =>
+            slot.participantId && slot.participantId !== id ? [slot.participantId] : [],
+          )
+        : [],
     );
+
+  // Mini-classement entre ex æquo : seuls comptent les matchs qu'ils ont joués entre eux.
+  const headToHead = new Map<string, readonly number[]>();
+  if (tieBreaker === 'HEAD_TO_HEAD') {
+    const byPoints = new Map<number, string[]>();
+    for (const row of rows.values()) {
+      byPoints.set(row.points, [...(byPoints.get(row.points) ?? []), row.participantId]);
+    }
+    for (const tied of byPoints.values()) {
+      if (tied.length < 2) continue;
+      const among = completed.filter((match) =>
+        match.slots.every((slot) => slot.participantId && tied.includes(slot.participantId)),
+      );
+      for (const row of tableStandings(among, points)) {
+        headToHead.set(row.participantId, [row.points, row.scoreFor - row.scoreAgainst]);
+      }
+    }
+  }
+
+  const key = (row: Omit<TableStanding, 'rank'>): number[] => {
+    const difference = [row.scoreFor - row.scoreAgainst, row.scoreFor];
+    if (tieBreaker === 'HEAD_TO_HEAD') {
+      return [row.points, ...(headToHead.get(row.participantId) ?? [0, 0]), ...difference];
+    }
+    if (tieBreaker === 'BUCHHOLZ') {
+      const buchholz = opponents(row.participantId).reduce(
+        (sum, id) => sum + (rows.get(id)?.points ?? 0),
+        0,
+      );
+      return [row.points, buchholz, ...difference];
+    }
+    return [row.points, ...difference];
+  };
+  const keys = new Map([...rows.values()].map((row) => [row.participantId, key(row)]));
+  const keyOf = (row: Omit<TableStanding, 'rank'>) => keys.get(row.participantId) ?? [];
+  const compare = (a: number[], b: number[]) =>
+    b.reduce((order, value, i) => order || value - (a[i] ?? 0), 0);
+
+  const sorted = [...rows.values()].sort((a, b) => compare(keyOf(a), keyOf(b)));
+  return sorted.map((row, index) => {
+    const first = sorted.findIndex((other) => compare(keyOf(other), keyOf(row)) === 0);
     return { ...row, rank: (first === -1 ? index : first) + 1 };
   });
 }

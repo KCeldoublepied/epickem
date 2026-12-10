@@ -36,8 +36,9 @@ export function StandingsView({
     [elimination, matches, completed],
   );
   const table = useMemo(
-    () => (elimination ? null : tableStandings(matches)),
-    [elimination, matches],
+    () =>
+      elimination ? null : tableStandings(matches, stage.table?.points, stage.table?.tieBreaker),
+    [elimination, matches, stage.table],
   );
 
   if ((standings ?? table ?? []).length === 0) {
