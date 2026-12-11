@@ -1,0 +1,149 @@
+.hero {
+  /* Place réservée pendant la vérification de la session : la page ne saute pas. */
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  padding: 40px 32px;
+  border-radius: 16px;
+  border: 1px solid var(--epk-divider);
+  background: var(--epk-surface);
+}
+
+.tagline {
+  margin: 0;
+  color: var(--epk-accent);
+  font-weight: 700;
+}
+
+.heroTitle {
+  margin: 0;
+  max-width: 24ch;
+  font-size: 2.5rem;
+  line-height: 1.15;
+}
+
+.heroText {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--epk-text-muted);
+  font-size: 1.0625rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sectionHeading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.steps {
+  list-style: none;
+  counter-reset: step;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.steps li {
+  counter-increment: step;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px;
+  border-radius: 12px;
+  border: 1px solid var(--epk-divider);
+}
+
+/* Numéro décoratif : l'ordre est déjà porté par la liste numérotée. */
+.steps li::before {
+  content: counter(step);
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--epk-primary);
+  color: var(--epk-on-primary);
+  font-weight: 700;
+}
+
+.steps span {
+  color: var(--epk-text-muted);
+}
+
+.podium {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--epk-divider);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.podium li {
+  display: grid;
+  grid-template-columns: 4ch minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 16px;
+  background: var(--epk-surface);
+}
+
+.podium li + li {
+  border-top: 1px solid var(--epk-divider);
+}
+
+.podium li[data-me] {
+  box-shadow: inset 3px 0 0 var(--epk-accent);
+}
+
+.rank {
+  font-weight: 700;
+}
+
+.rank[data-podium] {
+  color: var(--epk-accent);
+}
+
+.name {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.myRank {
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .hero {
+    padding: 24px 20px;
+  }
+
+  .heroTitle {
+    font-size: 1.875rem;
+  }
+}

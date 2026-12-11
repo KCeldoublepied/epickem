@@ -52,6 +52,36 @@ describe('eliminationStandings', () => {
     });
   });
 
+  // Même arbre avec petite finale : les perdants des demies y vont au lieu d'être éliminés.
+  const withThirdPlace = (played) => [
+    ...single.slice(0, 4),
+    match('s1', 'p1', 'p4', { next: 'f', loserNext: 't' }),
+    match('s2', 'p2', 'p3', { next: 'f', loserNext: 't' }),
+    match('f', 'p1', 'p2'),
+    match('t', 'p4', 'p3', { winner: played ? 'p3' : null }),
+  ];
+
+  it('petite finale : 1, 2, 3, 4, puis 5 pour les quarts', () => {
+    assert.deepEqual(placements(eliminationStandings(withThirdPlace(true), true)), {
+      p1: 1,
+      p2: 2,
+      p3: 3,
+      p4: 4,
+      p8: 5,
+      p5: 5,
+      p7: 5,
+      p6: 5,
+    });
+  });
+
+  it('petite finale à jouer : le finaliste est 2e, ses deux joueurs restent en lice', () => {
+    const standings = placements(eliminationStandings(withThirdPlace(false), false));
+    assert.deepEqual(
+      [standings.p1, standings.p2, standings.p3, standings.p4, standings.p5],
+      [null, 2, null, null, 5],
+    );
+  });
+
   it('compte victoires et défaites', () => {
     const p1 = eliminationStandings(single, true).find((row) => row.participantId === 'p1');
     assert.deepEqual(p1, { participantId: 'p1', placement: 1, wins: 3, losses: 0 });

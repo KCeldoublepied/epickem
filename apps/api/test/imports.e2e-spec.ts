@@ -13,6 +13,7 @@ import type {
 } from '@epickem/shared';
 import { AppModule } from '../src/app.module';
 import { validateEnv } from '../src/config/env';
+import { LiveGateway } from '../src/live/live.gateway';
 import {
   type StartggFixtureOptions,
   startggFetch,
@@ -256,6 +257,25 @@ describe('import start.gg', () => {
     expect(await prisma.externalSource.count({ where: { externalId: String(eventId) } })).toBe(1);
     // La correction de score faite à la source est reprise.
     expect(after.stages[0]?.matches[0]?.participants[0]?.score).toBe(1);
+  });
+
+  it('prévient les spectateurs après une synchronisation réussie, et seulement alors', async () => {
+    const bracketUpdated = vi.spyOn(app.get(LiveGateway), 'bracketUpdated');
+    try {
+      startgg();
+      await importUrl().expect(201);
+      expect(bracketUpdated).toHaveBeenCalledExactlyOnceWith((await stored()).id);
+
+      bracketUpdated.mockClear();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => Promise.resolve(Response.json({ errors: [{ message: 'boom' }] }))),
+      );
+      await importUrl().expect(502);
+      expect(bracketUpdated).not.toHaveBeenCalled();
+    } finally {
+      bracketUpdated.mockRestore();
+    }
   });
 
   it('est en lecture seule : ni inscription ni modification', async () => {

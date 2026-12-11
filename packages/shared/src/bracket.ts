@@ -15,6 +15,8 @@ export interface PublicStage {
   format: StageFormat;
   status: StageStatus;
   matchCount: number;
+  /** Matchs joués et à jouer, sans ceux contre un exempt : l'avancement de la phase. */
+  progress: { played: number; total: number };
   /** Poules de la phase, dans l'ordre ; vide si elle n'en a pas. */
   groups: string[];
 }
@@ -64,6 +66,21 @@ export const stageMatchesQuerySchema = z.object({
   group: z.string().trim().min(1).max(20).optional(),
 });
 export type StageMatchesQuery = z.infer<typeof stageMatchesQuerySchema>;
+
+/**
+ * Résultat d'un duel saisi par l'organisateur (#17) : manches gagnées par la place 1 puis la
+ * place 2. Le vainqueur est celui qui atteint la majorité du format (2 en BO3…).
+ */
+export const matchResultSchema = z.object({
+  scores: z.tuple([
+    z.int('Nombre de manches entier.').min(0, 'Au moins 0.').max(4, 'Au plus 4.'),
+    z.int('Nombre de manches entier.').min(0, 'Au moins 0.').max(4, 'Au plus 4.'),
+  ]),
+});
+export type MatchResultInput = z.infer<typeof matchResultSchema>;
+
+/** Manches à gagner pour remporter un match : 2 en BO3, 3 en BO5… */
+export const winsNeeded = (bestOf: number) => Math.ceil(bestOf / 2);
 
 /** Match du planning, avec sa phase. */
 export interface ScheduledMatch extends PublicMatch {

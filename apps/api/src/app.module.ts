@@ -10,6 +10,8 @@ import { ConnectorsModule } from './connectors/connectors.module';
 import { Env } from './config/env';
 import { GamesModule } from './games/games.module';
 import { HealthController } from './health/health.controller';
+import { LeaderboardsModule } from './leaderboards/leaderboards.module';
+import { MatchesModule } from './matches/matches.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { TeamsModule } from './teams/teams.module';
 import { TournamentsModule } from './tournaments/tournaments.module';
@@ -26,6 +28,8 @@ z.config(z.locales.fr());
     TournamentsModule,
     TeamsModule,
     ConnectorsModule,
+    LeaderboardsModule,
+    MatchesModule,
   ],
   controllers: [HealthController],
   providers: [

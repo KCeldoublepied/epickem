@@ -8,6 +8,7 @@ import type {
   TournamentSummary,
 } from '@epickem/shared';
 import type { Prisma } from '../generated/prisma/client';
+import { LiveGateway } from '../live/live.gateway';
 import { PrismaService } from '../prisma/prisma.service';
 import { invalidData, slugify, TournamentsService } from '../tournaments/tournaments.service';
 
@@ -28,6 +29,7 @@ export class ImportService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tournaments: TournamentsService,
+    private readonly live: LiveGateway,
     @Inject(CONNECTORS) private readonly connectors: TournamentConnector[],
   ) {}
 
@@ -74,7 +76,10 @@ export class ImportService {
       maxWait: 10_000,
       timeout: 120_000,
     });
-    return this.tournaments.findBySlug(slug);
+    const tournament = await this.tournaments.findBySlug(slug);
+    // Après la transaction : les spectateurs rechargent des données déjà écrites.
+    this.live.bracketUpdated(tournament.id);
+    return tournament;
   }
 }
 
