@@ -56,7 +56,7 @@ export class TournamentViewService {
 
   async stages(slug: string): Promise<PublicStage[]> {
     const tournamentId = await this.tournaments.findPublicId(slug);
-    const [stages, groups] = await Promise.all([
+    const [stages, groups, counts] = await Promise.all([
       this.prisma.stage.findMany({
         where: { tournamentId },
         select: {
@@ -73,10 +73,20 @@ export class TournamentViewService {
         by: ['stageId', 'groupLabel'],
         where: { stage: { tournamentId }, groupLabel: { not: null } },
       }),
+      this.prisma.match.groupBy({
+        by: ['stageId', 'status'],
+        where: { stage: { tournamentId }, participants: { none: { isBye: true } } },
+        _count: { _all: true },
+      }),
     ]);
+    const count = (stageId: string, status?: string) =>
+      counts
+        .filter((row) => row.stageId === stageId && (status === undefined || row.status === status))
+        .reduce((sum, row) => sum + row._count._all, 0);
     return stages.map(({ _count, ...stage }) => ({
       ...stage,
       matchCount: _count.matches,
+      progress: { played: count(stage.id, 'COMPLETED'), total: count(stage.id) },
       groups: groups
         .filter((group) => group.stageId === stage.id)
         .map((group) => group.groupLabel as string)
@@ -86,7 +96,11 @@ export class TournamentViewService {
 
   /** Matchs d'une phase, ou d'une seule de ses poules. */
   async stageMatches(slug: string, order: number, group?: string): Promise<StageMatches> {
-    const tournamentId = await this.tournaments.findPublicId(slug);
+    return this.stageMatchesOf(await this.tournaments.findPublicId(slug), order, group);
+  }
+
+  /** Comme `stageMatches`, sans règle d'accès : à l'appelant de la vérifier. */
+  async stageMatchesOf(tournamentId: string, order: number, group?: string): Promise<StageMatches> {
     const rows = await this.prisma.match.findMany({
       where: { stage: { tournamentId, order }, ...(group !== undefined && { groupLabel: group }) },
       select: MATCH_SELECT,
@@ -133,7 +147,8 @@ export class TournamentViewService {
         take: SCHEDULE_LIMIT,
       }),
       this.prisma.match.findMany({
-        where: { ...inTournament, status: 'COMPLETED' },
+        // Sans les exempts : un qualifié d'office n'est pas un résultat à annoncer.
+        where: { ...inTournament, status: 'COMPLETED', participants: { none: { isBye: true } } },
         select,
         // Phase d'abord : une source corrige parfois un score des jours plus tard, ce qui
         // ferait passer un match de poule avant la grande finale.

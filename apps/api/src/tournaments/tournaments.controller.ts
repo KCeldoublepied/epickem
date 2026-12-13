@@ -15,9 +15,9 @@ import { ApiBearerAuth, ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import {
   type CreateTournamentInput,
   createTournamentSchema,
-  type ListQuery,
-  listQuerySchema,
   type Page,
+  type PublicListQuery,
+  publicListQuerySchema,
   type PublicParticipant,
   type PublicStage,
   type StageMatches,
@@ -46,7 +46,9 @@ export class TournamentsController {
 
   @Public()
   @Get()
-  list(@Query({ schema: listQuerySchema }) query: ListQuery): Promise<Page<TournamentSummary>> {
+  list(
+    @Query({ schema: publicListQuerySchema }) query: PublicListQuery,
+  ): Promise<Page<TournamentSummary>> {
     return this.tournaments.listPublic(query);
   }
 

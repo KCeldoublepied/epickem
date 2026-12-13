@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Suspense } from 'react';
 
 import { SiteHeader } from '../site-header';
 import { PublicTournaments } from './public-tournaments';
@@ -25,7 +26,10 @@ export default function TournamentsPage() {
             Importer depuis start.gg
           </Link>
         </div>
-        <PublicTournaments />
+        {/* Suspense : la liste lit son filtre dans l'adresse, connue seulement côté navigateur. */}
+        <Suspense>
+          <PublicTournaments />
+        </Suspense>
       </main>
     </div>
   );

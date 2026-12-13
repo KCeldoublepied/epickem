@@ -46,8 +46,8 @@ interface TournamentCardProps {
   showOrganizer?: boolean;
   /** Boutons propres à la page (publier…). */
   actions?: ReactNode;
-  /** 1 sur la page du tournoi, où la carte en est le titre ; 2 dans les listes. */
-  headingLevel?: 1 | 2;
+  /** 1 sur la page du tournoi, où la carte en est le titre ; 2 dans les listes, 3 dans une section. */
+  headingLevel?: 1 | 2 | 3;
   /** Page vers laquelle mène le titre de la carte. */
   href?: string;
 }
@@ -61,7 +61,7 @@ export function TournamentCard({
 }: TournamentCardProps) {
   const visibility = VISIBILITY_LABELS[tournament.visibility];
   const titleId = `tournoi-${tournament.id}`;
-  const Heading = headingLevel === 1 ? 'h1' : 'h2';
+  const Heading = (['h1', 'h2', 'h3'] as const)[headingLevel - 1] ?? 'h2';
 
   return (
     <article aria-labelledby={titleId} className={styles.card}>

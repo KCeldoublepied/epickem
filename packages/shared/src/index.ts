@@ -20,6 +20,8 @@ export * from './brand';
 export * from './connector';
 export * from './game';
 export * from './game-catalog';
+export * from './leaderboard';
+export * from './live';
 export * from './registration';
 export * from './stages';
 export * from './team';

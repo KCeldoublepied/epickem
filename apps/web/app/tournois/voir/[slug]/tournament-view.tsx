@@ -1,6 +1,6 @@
 'use client';
 
-import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, useId, useMemo, useRef, useState } from 'react';
 import {
   type PublicParticipant,
   type PublicStage,
@@ -9,7 +9,8 @@ import {
   type TournamentSchedule,
 } from '@epickem/shared';
 
-import { ApiRequestError, apiFetch, NETWORK_ERROR } from '../../../api-client';
+import { LeaderboardView } from '../../../classements/leaderboard-view';
+import { Async, ErrorAlert, type Loaded, Loading, useApi } from '../../../use-api';
 import { bracketSections, byName } from './bracket-model';
 import { BracketView } from './bracket-view';
 import { MatchList } from './match-list';
@@ -24,8 +25,9 @@ const TABS = [
   { id: 'classement', label: 'Classement' },
   { id: 'planning', label: 'Planning' },
   { id: 'participants', label: 'Participants' },
+  { id: 'pronostiqueurs', label: 'Pronostiqueurs' },
 ] as const;
-type TabId = (typeof TABS)[number]['id'];
+export type TabId = (typeof TABS)[number]['id'];
 
 /** Onglets qui montrent une phase : on y choisit la phase, la poule et le participant suivi. */
 const STAGE_TABS: TabId[] = ['arbre', 'matchs', 'classement'];
@@ -36,37 +38,8 @@ const STAGE_STATUS_LABELS: Record<PublicStage['status'], string> = {
   COMPLETED: 'Terminée',
 };
 
-interface Loaded<T> {
-  data?: T;
-  error?: string;
-}
-
-/** Données de l'API pour `path` ; rien n'est chargé tant que `path` est null. */
-function useApi<T>(path: string | null, version: number): Loaded<T> {
-  const [state, setState] = useState<Loaded<T> & { path?: string }>({});
-  useEffect(() => {
-    if (path === null) return;
-    let active = true;
-    apiFetch<T>(path)
-      .then((data) => active && setState({ path, data }))
-      .catch(
-        (cause: unknown) =>
-          active &&
-          setState({
-            path,
-            error: cause instanceof ApiRequestError ? cause.message : NETWORK_ERROR,
-          }),
-      );
-    return () => {
-      active = false;
-    };
-  }, [path, version]);
-  // Les données d'une autre adresse ne s'affichent pas le temps du chargement.
-  return state.path === path ? state : {};
-}
-
 /** Phase montrée d'abord : celle en cours, sinon la dernière qui a des matchs. */
-function defaultStage(stages: PublicStage[]): PublicStage | undefined {
+export function defaultStage(stages: PublicStage[]): PublicStage | undefined {
   return (
     stages.find((stage) => stage.status === 'IN_PROGRESS' && stage.matchCount > 0) ??
     [...stages].reverse().find((stage) => stage.matchCount > 0) ??
@@ -79,16 +52,35 @@ function defaultStage(stages: PublicStage[]): PublicStage | undefined {
  * classements, planning et participants. Les onglets suivent le motif WAI-ARIA : flèches,
  * Début et Fin pour passer d'un onglet à l'autre, Tab pour entrer dans le contenu.
  */
-export function TournamentView({ slug, version }: { slug: string; version: number }) {
+export function TournamentView({
+  slug,
+  version,
+  leaderboardVersion,
+  announce,
+  stages,
+  schedule,
+  tab,
+  onTabChange: setTab,
+}: {
+  slug: string;
+  /** Incrémentée quand les résultats changent : les vues rechargent leurs données. */
+  version: number;
+  /** Incrémentée quand les points des pronostiqueurs changent. */
+  leaderboardVersion: number;
+  announce: (messages: string[]) => void;
+  /** Chargés par la page, qui les montre aussi dans son résumé. */
+  stages: Loaded<PublicStage[]>;
+  schedule: Loaded<TournamentSchedule>;
+  tab: TabId;
+  onTabChange: (tab: TabId) => void;
+}) {
   const base = `/tournaments/${encodeURIComponent(slug)}`;
   const id = useId();
-  const [tab, setTab] = useState<TabId>('arbre');
   const [stageOrder, setStageOrder] = useState<number | null>(null);
   const [group, setGroup] = useState<string | null>(null);
   const [followed, setFollowed] = useState<string | null>(null);
   const tabRefs = useRef(new Map<TabId, HTMLButtonElement>());
 
-  const stages = useApi<PublicStage[]>(`${base}/stages`, version);
   const stage =
     stages.data?.find((item) => item.order === stageOrder) ?? defaultStage(stages.data ?? []);
   const activeGroup = stage?.groups.length
@@ -103,10 +95,6 @@ export function TournamentView({ slug, version }: { slug: string; version: numbe
         (activeGroup === null ? '' : `?${new URLSearchParams({ group: activeGroup })}`)
       : null;
   const stageMatches = useApi<StageMatches>(matchesPath, version);
-  const schedule = useApi<TournamentSchedule>(
-    tab === 'planning' ? `${base}/schedule` : null,
-    version,
-  );
   const participants = useApi<PublicParticipant[]>(
     tab === 'participants' ? `${base}/participants` : null,
     version,
@@ -144,6 +132,16 @@ export function TournamentView({ slug, version }: { slug: string; version: numbe
   }
 
   const panel = () => {
+    if (tab === 'pronostiqueurs') {
+      return (
+        <LeaderboardView
+          path={`${base}/leaderboard`}
+          version={leaderboardVersion}
+          caption="Classement des pronostiqueurs du tournoi"
+          announce={announce}
+        />
+      );
+    }
     if (tab === 'planning') {
       return (
         <Async loaded={schedule} what="le planning">
@@ -303,35 +301,5 @@ export function TournamentView({ slug, version }: { slug: string; version: numbe
         {panel()}
       </div>
     </section>
-  );
-}
-
-function Async<T>({
-  loaded,
-  what,
-  children,
-}: {
-  loaded: Loaded<T>;
-  what: string;
-  children: (data: T) => React.ReactNode;
-}) {
-  if (loaded.error) return <ErrorAlert message={loaded.error} />;
-  if (loaded.data === undefined) return <Loading what={what} />;
-  return children(loaded.data);
-}
-
-function Loading({ what }: { what: string }) {
-  return (
-    <p className={styles.empty} role="status">
-      Chargement de {what}…
-    </p>
-  );
-}
-
-function ErrorAlert({ message }: { message: string }) {
-  return (
-    <div role="alert" className={styles.alert}>
-      <p>{message}</p>
-    </div>
   );
 }
