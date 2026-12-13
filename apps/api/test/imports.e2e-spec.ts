@@ -224,7 +224,11 @@ describe('import start.gg', () => {
 
     const schedule = (await http().get(`${base}/schedule`).expect(200)).body as TournamentSchedule;
     expect(schedule.live).toHaveLength(1);
-    expect(schedule.live[0]?.stage).toEqual({ order: 1, name: 'Arbre' });
+    expect(schedule.live[0]?.stage).toEqual({
+      order: 1,
+      name: 'Arbre',
+      format: 'DOUBLE_ELIMINATION',
+    });
     // Seuls les matchs à venir dont les deux adversaires sont connus figurent au planning.
     expect(schedule.upcoming).toHaveLength(1);
     expect(schedule.recent).toHaveLength(2);

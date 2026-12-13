@@ -12,6 +12,8 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import {
+  type MatchRankingInput,
+  matchRankingSchema,
   type MatchResultInput,
   matchResultSchema,
   type StageMatches,
@@ -62,6 +64,18 @@ export class MatchesController {
     @Body({ schema: matchResultSchema }) body: MatchResultInput,
   ): Promise<void> {
     return this.matches.reportResult(user.id, id, matchId, body);
+  }
+
+  /** Saisit ou corrige le classement d'une partie FFA : place et kills de chacun. */
+  @Put('tournaments/:id/matches/:matchId/ranking')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  reportRanking(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('matchId', ParseUUIDPipe) matchId: string,
+    @Body({ schema: matchRankingSchema }) body: MatchRankingInput,
+  ): Promise<void> {
+    return this.matches.reportRanking(user.id, id, matchId, body);
   }
 
   /** Matchs d'une phase pour l'organisateur, même si le tournoi est privé. */

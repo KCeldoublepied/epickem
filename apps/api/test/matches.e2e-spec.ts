@@ -113,8 +113,15 @@ describe('lancement et résultats', () => {
     } as const;
     ids.main = await tournament('principal', elimination, 5);
     ids.solo = await tournament('seul', elimination, 1);
-    // Format pas encore lancé par le moteur : le FFA (#30).
-    ids.pools = await tournament('ffa', { format: 'FREE_FOR_ALL', settings: {} }, 4);
+    // Réglage pas encore lancé par le moteur : des poules qui qualifient (#31).
+    ids.pools = await tournament(
+      'poules',
+      {
+        format: 'ROUND_ROBIN',
+        settings: { bestOf: 1, seeding: 'MANUAL', groupCount: 1, qualifiers: 2 },
+      },
+      4,
+    );
 
     for (const name of ['p1', 'p2', 'p3']) {
       const user = await prisma.user.create({
@@ -160,7 +167,7 @@ describe('lancement et résultats', () => {
       .post(`/tournaments/${ids.pools}/start`)
       .set(as('organizer'))
       .expect(409);
-    expect((pools.body as ApiError).message).toContain('ne se lance pas encore');
+    expect((pools.body as ApiError).message).toContain('pas encore');
   });
 
   it('génère l’arbre : exempts qualifiés d’office, petite finale, inscriptions closes', async () => {

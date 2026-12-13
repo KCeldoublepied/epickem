@@ -1,7 +1,8 @@
 'use client';
 
-import { useId, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useId, useMemo, useRef, useState } from 'react';
 import {
+  groupName,
   type PublicMatch,
   type PublicParticipant,
   type StageFormat,
@@ -98,9 +99,12 @@ function Rounds({
       <ul className={styles.entries}>
         {round.matches.map((match) => (
           <li key={match.id} className={styles.entry}>
-            {match.groupLabel && <p className={styles.matchContext}>Poule {match.groupLabel}</p>}
+            {match.groupLabel && (
+              <p className={styles.matchContext}>{groupName(format, match.groupLabel)}</p>
+            )}
             <MatchResult
               tournamentId={tournamentId}
+              format={format}
               match={match}
               participants={byId}
               onSaved={onSaved}
@@ -117,6 +121,189 @@ export const isReady = (match: PublicMatch) =>
   match.status === 'SCHEDULED' && match.slots.every((slot) => slot.participantId !== null);
 
 export function MatchResult({
+  tournamentId,
+  format,
+  match,
+  participants,
+  onSaved,
+}: {
+  tournamentId: string;
+  format: StageFormat;
+  match: PublicMatch;
+  participants: ReadonlyMap<string, PublicParticipant>;
+  onSaved: (summary: string) => void;
+}) {
+  if (format === 'FREE_FOR_ALL') {
+    return (
+      <RankingResult
+        tournamentId={tournamentId}
+        match={match}
+        participants={participants}
+        onSaved={onSaved}
+      />
+    );
+  }
+  return (
+    <DuelResult
+      tournamentId={tournamentId}
+      match={match}
+      participants={participants}
+      onSaved={onSaved}
+    />
+  );
+}
+
+/**
+ * Partie FFA (#30) : la place et les kills de chacun ; les points en découlent. Toujours
+ * corrigible, les parties étant indépendantes.
+ */
+function RankingResult({
+  tournamentId,
+  match,
+  participants,
+  onSaved,
+}: {
+  tournamentId: string;
+  match: PublicMatch;
+  participants: ReadonlyMap<string, PublicParticipant>;
+  onSaved: (summary: string) => void;
+}) {
+  const id = useId();
+  const done = match.status === 'COMPLETED';
+  const [editing, setEditing] = useState(false);
+  const [rows, setRows] = useState(() =>
+    match.slots.map((slot, index) => ({
+      participantId: slot.participantId as string,
+      placement: done ? (slot.placement ?? index + 1) : index + 1,
+      kills: done ? (slot.score ?? 0) : 0,
+    })),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const name = (participantId: string) => participants.get(participantId)?.displayName ?? '';
+
+  if (done && !editing) {
+    return (
+      <>
+        <p>{matchSummary(match, participants)}.</p>
+        <div className={styles.stageButtons}>
+          <button
+            type="button"
+            className={styles.small}
+            onClick={() => {
+              setError(null);
+              setEditing(true);
+            }}
+          >
+            Corriger<span className={styles.srOnly}> le classement de cette partie</span>
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  const change = (participantId: string, patch: Partial<(typeof rows)[number]>) =>
+    setRows(rows.map((row) => (row.participantId === participantId ? { ...row, ...patch } : row)));
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (new Set(rows.map((row) => row.placement)).size !== rows.length) {
+      setError('Chaque place ne peut être donnée qu’une fois.');
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      await apiFetch<void>(`/tournaments/${tournamentId}/matches/${match.id}/ranking`, {
+        method: 'PUT',
+        body: JSON.stringify({ ranking: rows }),
+      });
+      setEditing(false);
+      const winner = rows.find((row) => row.placement === 1);
+      onSaved(`${winner ? name(winner.participantId) : ''} gagne la partie`);
+    } catch (cause) {
+      setError(
+        cause instanceof ApiRequestError
+          ? (cause.body?.issues?.[0]?.message ?? cause.message)
+          : NETWORK_ERROR,
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(event) => void save(event)} noValidate>
+      <fieldset className={styles.resultForm} disabled={pending}>
+        <legend>Classement de la partie</legend>
+        <table className={styles.rankingTable}>
+          <thead>
+            <tr>
+              <th scope="col">Participant</th>
+              <th scope="col">Place</th>
+              <th scope="col">Kills</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.participantId}>
+                <th scope="row">{name(row.participantId)}</th>
+                <td>
+                  <select
+                    id={`${id}-${row.participantId}-place`}
+                    aria-label={`Place de ${name(row.participantId)}`}
+                    className={formStyles.input}
+                    value={row.placement}
+                    onChange={(event) =>
+                      change(row.participantId, { placement: Number(event.target.value) })
+                    }
+                  >
+                    {rows.map((_, index) => (
+                      <option key={index} value={index + 1}>
+                        {index + 1}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={999}
+                    aria-label={`Kills de ${name(row.participantId)}`}
+                    className={formStyles.input}
+                    value={row.kills}
+                    onChange={(event) =>
+                      change(row.participantId, {
+                        kills: Math.max(0, Math.floor(Number(event.target.value) || 0)),
+                      })
+                    }
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p role="alert" className={formStyles.fieldError}>
+          {error}
+        </p>
+        <div className={styles.stageButtons}>
+          <button type="submit" className={formStyles.submit}>
+            {pending ? 'Enregistrement…' : 'Enregistrer le classement'}
+          </button>
+          {editing && (
+            <button type="button" className={styles.small} onClick={() => setEditing(false)}>
+              Annuler la correction
+            </button>
+          )}
+        </div>
+      </fieldset>
+    </form>
+  );
+}
+
+function DuelResult({
   tournamentId,
   match,
   participants,

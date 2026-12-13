@@ -17,7 +17,7 @@ import { TournamentsService } from '../src/tournaments/tournaments.service';
 
 /*
  * Données de démonstration (#54) : trois tournois internes (ronde suisse terminée, double
- * élimination en cours, FFA aux inscriptions) et deux tournois start.gg importés, avec des
+ * élimination en cours, FFA en cours) et deux tournois start.gg importés, avec des
  * pronostiqueurs dont les pronostics et Pick'em sont résolus.
  *
  * Tout est inventé (01-C) et tiré d'un aléa fixe : la démo est la même à chaque chargement.
@@ -155,6 +155,47 @@ export async function seedDemo(prisma: PrismaService): Promise<void> {
     });
   }
 
+  /**
+   * Parties FFA : chacun pronostique le vainqueur, puis la partie se joue. Plus la tête de série
+   * est bonne, plus elle finit haut et élimine, sans que ce soit joué d'avance.
+   */
+  async function playLobbies(tournamentId: string, count = Infinity): Promise<void> {
+    const games = await prisma.match.findMany({
+      where: { stage: { tournamentId }, status: 'SCHEDULED' },
+      orderBy: [{ round: 'asc' }, { position: 'asc' }],
+      select: {
+        id: true,
+        stageId: true,
+        participants: { select: { participant: { select: { id: true, seed: true } } } },
+      },
+    });
+    for (const [index, game] of games.entries()) {
+      const players = game.participants.flatMap((slot) => slot.participant ?? []);
+      const favourites = [...players].sort((a, b) => (a.seed ?? 99) - (b.seed ?? 99));
+      await prisma.prediction.createMany({
+        data: spectators
+          .filter(() => random() < 0.7)
+          .map((userId) => ({
+            userId,
+            stageId: game.stageId,
+            matchId: game.id,
+            predictedWinnerId: pick(favourites.slice(0, 3)).id,
+          })),
+      });
+      if (index >= count) continue;
+      const order = players
+        .map((player) => ({ player, roll: (player.seed ?? 99) + random() * players.length }))
+        .sort((a, b) => a.roll - b.roll);
+      await matches.reportRanking(organizerId, tournamentId, game.id, {
+        ranking: order.map(({ player }, place) => ({
+          participantId: player.id,
+          placement: place + 1,
+          kills: Math.max(0, Math.round((players.length - place) / 2 + random() * 4 - 2)),
+        })),
+      });
+    }
+  }
+
   async function internal(spec: {
     slug: string;
     name: string;
@@ -194,6 +235,11 @@ export async function seedDemo(prisma: PrismaService): Promise<void> {
     if (!spec.launch) return;
 
     await matches.start(organizerId, id);
+    if (spec.format === 'FREE_FOR_ALL') {
+      await playLobbies(id, spec.played);
+      await award(id);
+      return;
+    }
     let played = 0;
     for (;;) {
       const duels = await ready(id);
@@ -245,17 +291,19 @@ export async function seedDemo(prisma: PrismaService): Promise<void> {
     format: 'FREE_FOR_ALL',
     settings: {
       seeding: 'MANUAL',
-      lobbySize: 12,
+      lobbySize: 6,
       rounds: 3,
       pointsPerKill: 1,
-      placementPoints: [10, 7, 5, 4, 3, 2, 1],
+      placementPoints: [10, 7, 5, 3, 2, 1],
     },
     players: [
       'Tempête', 'Butin', 'Planeur', 'Bus', 'Zone', 'Lunette',
       'Cabane', 'Rampe', 'Piolet', 'Bouclier', 'Coffre', 'Lama',
     ], // prettier-ignore
-    startsInDays: 7,
-    launch: false,
+    startsInDays: 0,
+    // 2 lobbies de 6, 3 parties chacun : 4 parties jouées, 2 à venir.
+    played: 4,
+    launch: true,
   });
 
   // --- Tournois start.gg importés ---------------------------------------------------------

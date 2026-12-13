@@ -1,6 +1,11 @@
 import { useMemo } from 'react';
-import type { PublicMatch, PublicParticipant, PublicStage } from '@epickem/shared';
-import { eliminationStandings, tableStandings } from '@epickem/tournament-engine';
+import {
+  groupName,
+  type PublicMatch,
+  type PublicParticipant,
+  type PublicStage,
+} from '@epickem/shared';
+import { eliminationStandings, ffaStandings, tableStandings } from '@epickem/tournament-engine';
 
 import { isElimination, ordinal } from './bracket-model';
 import styles from './tournament-view.module.css';
@@ -23,7 +28,7 @@ export function StandingsView({
   followed,
 }: StandingsViewProps) {
   const name = (id: string) => participants.get(id)?.displayName ?? 'Inconnu';
-  const caption = `Classement · ${stage.name}${group ? ` · Poule ${group}` : ''}`;
+  const caption = `Classement · ${stage.name}${group ? ` · ${groupName(stage.format, group)}` : ''}`;
   const elimination = isElimination(stage.format);
   // Une poule est terminée quand tous ses matchs le sont, même si la phase continue ailleurs.
   const completed =
@@ -35,13 +40,17 @@ export function StandingsView({
     () => (elimination ? eliminationStandings(matches, completed) : null),
     [elimination, matches, completed],
   );
+  const ffa = stage.format === 'FREE_FOR_ALL';
   const table = useMemo(
     () =>
-      elimination ? null : tableStandings(matches, stage.table?.points, stage.table?.tieBreaker),
-    [elimination, matches, stage.table],
+      elimination || ffa
+        ? null
+        : tableStandings(matches, stage.table?.points, stage.table?.tieBreaker),
+    [elimination, ffa, matches, stage.table],
   );
+  const lobby = useMemo(() => (ffa ? ffaStandings(matches) : null), [ffa, matches]);
 
-  if ((standings ?? table ?? []).length === 0) {
+  if ((standings ?? table ?? lobby ?? []).length === 0) {
     return <p className={styles.empty}>Le classement apparaîtra avec les premiers matchs.</p>;
   }
 
@@ -84,6 +93,54 @@ export function StandingsView({
                 </th>
                 <td className="tabular">{row.wins}</td>
                 <td className="tabular">{row.losses}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  if (lobby) {
+    return (
+      <div className={styles.tableWrap}>
+        <table className={styles.table}>
+          <caption className={styles.caption}>{caption}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Rang</th>
+              <th scope="col">Participant</th>
+              <th scope="col">
+                <abbr title="Parties jouées">J</abbr>
+              </th>
+              <th scope="col">
+                <abbr title="Parties gagnées (1re place)">V</abbr>
+              </th>
+              <th scope="col">Kills</th>
+              <th scope="col">
+                <abbr title="Points">Pts</abbr>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {lobby.map((row) => (
+              <tr
+                key={row.participantId}
+                data-followed={row.participantId === followed || undefined}
+              >
+                <td className={`${styles.place} tabular`} data-podium={podium(row.rank)}>
+                  {ordinal(row.rank)}
+                </td>
+                <th scope="row" className={styles.rowHeader}>
+                  {name(row.participantId)}
+                  {followTag(row.participantId)}
+                </th>
+                <td className="tabular">{row.played}</td>
+                <td className="tabular">{row.wins}</td>
+                <td className="tabular">{row.kills}</td>
+                <td className="tabular">
+                  <strong>{row.points}</strong>
+                </td>
               </tr>
             ))}
           </tbody>

@@ -1,6 +1,17 @@
-import type { PublicParticipant, ScheduledMatch, TournamentSchedule } from '@epickem/shared';
+import {
+  groupName,
+  type PublicParticipant,
+  type ScheduledMatch,
+  type TournamentSchedule,
+} from '@epickem/shared';
 
-import { formatDateTime, matchStatusText, scoreText, slotName } from './bracket-model';
+import {
+  formatDateTime,
+  matchStatusText,
+  matchSummary,
+  scoreText,
+  slotName,
+} from './bracket-model';
 import styles from './tournament-view.module.css';
 
 /** Planning : matchs en cours, prochains matchs et derniers résultats, toutes phases confondues. */
@@ -57,7 +68,10 @@ function ScheduleItem({
 }) {
   const [a, b] = match.slots;
   const when = match.completedAt ?? match.startedAt ?? match.scheduledAt;
-  const context = [match.stage.name, match.groupLabel && `Poule ${match.groupLabel}`]
+  const context = [
+    match.stage.name,
+    match.groupLabel && groupName(match.stage.format, match.groupLabel),
+  ]
     .filter(Boolean)
     .join(' · ');
 
@@ -71,24 +85,29 @@ function ScheduleItem({
           </time>
         )}
       </p>
-      <p className={styles.versus}>
-        <span data-winner={a?.isWinner === true || undefined}>
-          {slotName(a, participants)}
-          {a?.isWinner && <span className={styles.winnerTag}> ✓</span>}
-        </span>
-        <span className={`${styles.versusScore} tabular`}>
-          {match.status === 'SCHEDULED' ? (
-            <span className={styles.srOnly}>contre</span>
-          ) : (
-            `${scoreText(a) || '0'} – ${scoreText(b) || '0'}`
-          )}
-          {match.status === 'SCHEDULED' && <span aria-hidden="true">vs</span>}
-        </span>
-        <span data-winner={b?.isWinner === true || undefined}>
-          {slotName(b, participants)}
-          {b?.isWinner && <span className={styles.winnerTag}> ✓</span>}
-        </span>
-      </p>
+      {match.stage.format === 'FREE_FOR_ALL' ? (
+        // Partie FFA : le classement, ou les participants du lobby.
+        <p>{matchSummary(match, participants)}</p>
+      ) : (
+        <p className={styles.versus}>
+          <span data-winner={a?.isWinner === true || undefined}>
+            {slotName(a, participants)}
+            {a?.isWinner && <span className={styles.winnerTag}> ✓</span>}
+          </span>
+          <span className={`${styles.versusScore} tabular`}>
+            {match.status === 'SCHEDULED' ? (
+              <span className={styles.srOnly}>contre</span>
+            ) : (
+              `${scoreText(a) || '0'} – ${scoreText(b) || '0'}`
+            )}
+            {match.status === 'SCHEDULED' && <span aria-hidden="true">vs</span>}
+          </span>
+          <span data-winner={b?.isWinner === true || undefined}>
+            {slotName(b, participants)}
+            {b?.isWinner && <span className={styles.winnerTag}> ✓</span>}
+          </span>
+        </p>
+      )}
       <p className={styles.scheduleStatus}>
         <span className={styles.matchStatus} data-status={match.status}>
           {match.status === 'LIVE' && <span className={styles.liveDot} aria-hidden="true" />}

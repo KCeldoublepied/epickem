@@ -33,9 +33,12 @@ export interface PublicMatchSlot {
   /** null tant que le qualifié n'est pas connu. */
   participantId: string | null;
   isBye: boolean;
-  /** Manches gagnées ; négatif pour un forfait (DQ). */
+  /** Manches gagnées ; négatif pour un forfait (DQ). En FFA : kills de la partie. */
   score: number | null;
   isWinner: boolean | null;
+  /** FFA : place dans la partie, et points qu'elle rapporte (place et kills). */
+  placement: number | null;
+  points: number | null;
 }
 
 export interface PublicMatch {
@@ -81,6 +84,21 @@ export const matchResultSchema = z.object({
 });
 export type MatchResultInput = z.infer<typeof matchResultSchema>;
 
+/** Classement d'une partie FFA (#30) : chaque participant du lobby, sa place et ses kills. */
+export const matchRankingSchema = z.object({
+  ranking: z
+    .array(
+      z.object({
+        participantId: z.uuid(),
+        placement: z.int('Place entière.').min(1, 'Au moins 1.').max(200, 'Au plus 200.'),
+        kills: z.int('Nombre entier.').min(0, 'Au moins 0.').max(999, 'Au plus 999.').default(0),
+      }),
+    )
+    .min(2, 'Au moins 2 participants.')
+    .max(200, 'Au plus 200 participants.'),
+});
+export type MatchRankingInput = z.infer<typeof matchRankingSchema>;
+
 /** Manches à gagner pour remporter un match : 2 en BO3, 3 en BO5… */
 export const winsNeeded = (bestOf: number) => Math.ceil(bestOf / 2);
 
@@ -105,7 +123,7 @@ export function tableRules(format: StageFormat, settings: unknown): PublicStage[
 
 /** Match du planning, avec sa phase. */
 export interface ScheduledMatch extends PublicMatch {
-  stage: { order: number; name: string };
+  stage: { order: number; name: string; format: StageFormat };
 }
 
 /** `GET /tournaments/:slug/schedule`. */
@@ -133,6 +151,10 @@ export const BRACKET_SIDE_LABELS: Record<BracketSide, string> = {
  * Avec `position`, le match 2 du dernier tour d'une élimination simple est la petite finale :
  * c'est là que le moteur la place.
  */
+/** Groupe d'un match : « Lobby A » en FFA, « Poule A » sinon. */
+export const groupName = (format: StageFormat, label: string) =>
+  `${format === 'FREE_FOR_ALL' ? 'Lobby' : 'Poule'} ${label}`;
+
 export function roundLabel(
   format: StageFormat,
   side: BracketSide | null,
@@ -141,6 +163,7 @@ export function roundLabel(
   position?: number,
 ): string {
   if (format !== 'SINGLE_ELIMINATION' && format !== 'DOUBLE_ELIMINATION') {
+    if (format === 'FREE_FOR_ALL') return `Partie ${round}`;
     return format === 'SWISS' ? `Ronde ${round}` : `Tour ${round}`;
   }
   if (format === 'SINGLE_ELIMINATION' && fromEnd === 0 && position === 2) return 'Petite finale';

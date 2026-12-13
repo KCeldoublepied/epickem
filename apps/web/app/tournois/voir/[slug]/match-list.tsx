@@ -1,6 +1,12 @@
 import type { PublicMatch, PublicParticipant } from '@epickem/shared';
 
-import { type BracketSection, matchStatusText, scoreText, slotName } from './bracket-model';
+import {
+  type BracketSection,
+  matchStatusText,
+  matchSummary,
+  scoreText,
+  slotName,
+} from './bracket-model';
 import styles from './tournament-view.module.css';
 
 interface MatchListProps {
@@ -30,13 +36,23 @@ export function MatchList({ sections, participants, followed }: MatchListProps) 
                 {/* Le nom du tour dit déjà son côté : « Finale gagnants », « Tour perdants 2 ». */}
                 <caption className={styles.caption}>{round.label}</caption>
                 <thead>
-                  <tr>
-                    <th scope="col">N°</th>
-                    <th scope="col">Participant 1</th>
-                    <th scope="col">Score</th>
-                    <th scope="col">Participant 2</th>
-                    <th scope="col">État</th>
-                  </tr>
+                  {round.matches.some((match) => match.slots.length > 2) ? (
+                    <tr>
+                      <th scope="col">Lobby</th>
+                      <th scope="col" colSpan={3}>
+                        Classement
+                      </th>
+                      <th scope="col">État</th>
+                    </tr>
+                  ) : (
+                    <tr>
+                      <th scope="col">N°</th>
+                      <th scope="col">Participant 1</th>
+                      <th scope="col">Score</th>
+                      <th scope="col">Participant 2</th>
+                      <th scope="col">État</th>
+                    </tr>
+                  )}
                 </thead>
                 <tbody>
                   {round.matches.map((match) => (
@@ -71,13 +87,21 @@ function MatchRow({
     followed !== null && match.slots.some((slot) => slot.participantId === followed);
   const score =
     match.status === 'SCHEDULED' ? '–' : `${scoreText(a) || '–'} – ${scoreText(b) || '–'}`;
+  // Partie FFA : tout le lobby sur une ligne, dans l'ordre d'arrivée une fois jouée.
+  const lobby = match.slots.length > 2;
 
   return (
     <tr data-followed={isFollowed || undefined}>
-      <td className="tabular">{match.position}</td>
-      <ParticipantCell slot={a} participants={participants} followed={followed} />
-      <td className={`${styles.scoreCell} tabular`}>{score}</td>
-      <ParticipantCell slot={b} participants={participants} followed={followed} />
+      <td className="tabular">{lobby ? match.groupLabel : match.position}</td>
+      {lobby ? (
+        <td colSpan={3}>{matchSummary(match, participants)}</td>
+      ) : (
+        <>
+          <ParticipantCell slot={a} participants={participants} followed={followed} />
+          <td className={`${styles.scoreCell} tabular`}>{score}</td>
+          <ParticipantCell slot={b} participants={participants} followed={followed} />
+        </>
+      )}
       <td>
         <span className={styles.matchStatus} data-status={match.status}>
           {match.status === 'LIVE' && <span className={styles.liveDot} aria-hidden="true" />}

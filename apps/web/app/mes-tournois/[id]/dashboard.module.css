@@ -441,6 +441,32 @@
   font-weight: 600;
 }
 
+/* Classement d'une partie FFA : une ligne par participant, place et kills. */
+.rankingTable {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.rankingTable th,
+.rankingTable td {
+  padding: 4px 8px 4px 0;
+  text-align: left;
+}
+
+.rankingTable thead th {
+  font-size: 0.85rem;
+  color: var(--epk-text-muted);
+}
+
+.rankingTable td {
+  width: 7rem;
+}
+
+.rankingTable tbody th {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 /* Un groupe de scores par vainqueur possible, côte à côte quand la place le permet. */
 .outcomes {
   display: grid;
