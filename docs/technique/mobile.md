@@ -55,6 +55,16 @@ Expo affiche un QR code et un menu dans le terminal. **Appuyer sur `a`** : l'app
 
 Sur une base neuve, la liste est vide, ce qui est normal : créez et publiez un tournoi depuis le site pour le voir apparaître.
 
+## Mode démo, sans serveur
+
+Pour développer les écrans sans lancer l'API, ou pour une démo sans réseau, mettre dans `apps/mobile/.env` :
+
+```
+EXPO_PUBLIC_API_URL=mock
+```
+
+puis relancer `pnpm dev:mobile`. L'app affiche alors des tournois fictifs (`src/api/mock.ts`), au même format que l'API : une coupe à 8 équipes avec une demi-finale en direct, une ligue en deux poules et un tournoi aux inscriptions ouvertes. Aucune requête ne part.
+
 ## Sur un vrai téléphone Android
 
 1. Installer **Expo Go** depuis le Play Store.
@@ -68,6 +78,7 @@ Sur une base neuve, la liste est vide, ce qui est normal : créez et publiez un 
 | ----------------------- | -------------------------------------------------------------------------------------------- |
 | Émulateur Android       | `http://10.0.2.2:4000` (par défaut) : `10.0.2.2` est l'ordinateur hôte vu depuis l'émulateur |
 | Téléphone sur le Wi-Fi  | `EXPO_PUBLIC_API_URL=http://<IP de l'ordinateur>:4000` dans `apps/mobile/.env`               |
+| Sans serveur (démo)     | `EXPO_PUBLIC_API_URL=mock` : données fictives, voir plus haut                                |
 | Démo en ligne           | l'adresse HTTPS de l'API déployée (#25)                                                      |
 
 Après un changement de `.env`, relancer `pnpm dev:mobile`.
