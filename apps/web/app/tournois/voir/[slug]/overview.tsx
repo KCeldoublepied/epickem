@@ -64,11 +64,19 @@ export function TournamentOverview({
         <h2 id="resume-titre" className={styles.viewTitle}>
           {finalStage ? 'Résultats' : 'En bref'}
         </h2>
-        {isOrganizer && (
-          <Link href={`/mes-tournois/${tournament.id}`} className={styles.manage}>
-            Gérer ce tournoi
+        <div className={styles.overviewActions}>
+          <Link
+            href={`/tournois/voir/${tournament.slug}/direct`}
+            className={styles.secondaryAction}
+          >
+            Mode projection
           </Link>
-        )}
+          {isOrganizer && (
+            <Link href={`/mes-tournois/${tournament.id}`} className={styles.manage}>
+              Gérer ce tournoi
+            </Link>
+          )}
+        </div>
       </div>
       {finalStage && finalMatches && (
         <Podium

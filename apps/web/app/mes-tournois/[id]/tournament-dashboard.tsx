@@ -327,6 +327,11 @@ function Dashboard({ initial, games, justCreated }: DashboardProps) {
               Voir la page publique
             </Link>
           )}
+          {publicLink && launched && (
+            <Link href={`${publicLink}/direct`} className={styles.publicLink}>
+              Projeter
+            </Link>
+          )}
           {status === 'DRAFT' && (
             <button
               type="button"
