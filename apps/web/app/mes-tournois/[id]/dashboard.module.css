@@ -550,6 +550,21 @@
   background: var(--epk-surface);
 }
 
+/* Ronde suisse terminée : la suite attend l'organisateur, à ne pas manquer. */
+.nextRound {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--epk-primary);
+  background: var(--epk-surface-raised);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nextRound p {
+  margin: 0;
+}
+
 .headerActions {
   display: flex;
   flex-wrap: wrap;

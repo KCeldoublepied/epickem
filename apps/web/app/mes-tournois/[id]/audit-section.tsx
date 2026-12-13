@@ -48,6 +48,8 @@ export function describe(entry: AuditEntry): string {
     }
     case 'seeds.updated':
       return `Têtes de série : ${entry.after.order.join(', ')}.`;
+    case 'swiss.round_paired':
+      return `Ronde ${entry.after.round} tirée${entry.after.bye ? ` (${entry.after.bye} exempté)` : ''}.`;
     case 'match.result_recorded':
       return `Résultat saisi — ${result(entry.after)}.`;
     case 'match.result_corrected':

@@ -5,6 +5,8 @@ export interface StandingSlot {
   participantId: string | null;
   score: number | null;
   isWinner: boolean | null;
+  /** Place d'exempt : en ronde suisse, son adversaire gagne sans jouer. */
+  isBye?: boolean;
 }
 
 export interface StandingMatch {
@@ -181,6 +183,22 @@ export function tableStandings(
 
   for (const match of matches) {
     const slots = match.slots.filter((slot) => slot.participantId);
+    // Exempt de ronde suisse : une victoire, sans manche ni adversaire.
+    const [lone] = slots;
+    if (
+      match.status === 'COMPLETED' &&
+      slots.length === 1 &&
+      lone?.isWinner &&
+      match.slots.some((slot) => slot.isBye)
+    ) {
+      const row = rows.get(lone.participantId as string);
+      if (row) {
+        row.played++;
+        row.wins++;
+        row.points += points.win;
+      }
+      continue;
+    }
     if (match.status !== 'COMPLETED' || slots.length !== 2) continue;
     const draw = !slots.some((slot) => slot.isWinner);
     slots.forEach((slot, index) => {

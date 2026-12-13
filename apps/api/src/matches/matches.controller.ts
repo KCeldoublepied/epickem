@@ -45,6 +45,13 @@ export class MatchesController {
     return this.matches.start(user.id, id);
   }
 
+  /** Tire la ronde suisse suivante, une fois la ronde en cours terminée. */
+  @Post('tournaments/:id/next-round')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  nextRound(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    return this.matches.nextRound(user.id, id);
+  }
+
   /** Saisit ou corrige le résultat d'un match. */
   @Put('tournaments/:id/matches/:matchId/result')
   @HttpCode(HttpStatus.NO_CONTENT)
