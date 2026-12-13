@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
 import {
   createGameSchema,
+  type GameDetail,
   type GameSummary,
   STAT_SCOPE_LABELS,
   STAT_SCOPES,
@@ -25,6 +26,8 @@ import styles from '../../tournois/tournament-form.module.css';
 
 interface StatRow {
   key: number;
+  /** Statistique déjà enregistrée : elle garde sa clé, donc ses valeurs relevées. */
+  id?: string;
   label?: string;
   type: StatType;
   scope: StatScope;
@@ -37,12 +40,30 @@ const SCOPE_OPTIONS = STAT_SCOPES.map((scope) => [scope, STAT_SCOPE_LABELS[scope
 
 const emptyStat = (key: number): StatRow => ({ key, type: 'NUMBER', scope: 'PARTICIPANT' });
 
-export function CreateGameForm() {
-  const [name, setName] = useState<string | undefined>();
-  const [stats, setStats] = useState<StatRow[]>([emptyStat(0)]);
+/** Déclaration d'un jeu ; avec `game`, modification de ce jeu (#13). */
+export function CreateGameForm({
+  game,
+  onSaved,
+}: {
+  game?: GameDetail;
+  onSaved?: (game: GameSummary) => void;
+}) {
+  const [name, setName] = useState<string | undefined>(game?.name);
+  const [stats, setStats] = useState<StatRow[]>(
+    game
+      ? game.stats.map(({ id, label, type, scope, options }, key) => ({
+          key,
+          id,
+          label,
+          type,
+          scope,
+          options: options.join(', '),
+        }))
+      : [emptyStat(0)],
+  );
   const [errors, setErrors] = useState<FieldErrors>({});
   const [alert, setAlert] = useState<string | null>(null);
-  const [created, setCreated] = useState<string | null>(null);
+  const [created, setCreated] = useState<GameSummary | null>(null);
   const [pending, setPending] = useState(false);
 
   const change = (key: number, patch: Partial<StatRow>) =>
@@ -60,7 +81,8 @@ export function CreateGameForm() {
     setCreated(null);
     const parsed = createGameSchema.safeParse({
       name,
-      stats: stats.map(({ label, type, scope, options }) => ({
+      stats: stats.map(({ id, label, type, scope, options }) => ({
+        id,
         label,
         type,
         scope,
@@ -78,11 +100,12 @@ export function CreateGameForm() {
     setPending(true);
     setErrors({});
     try {
-      const game = await apiFetch<GameSummary>('/games', {
-        method: 'POST',
+      const saved = await apiFetch<GameSummary>(game ? `/games/${game.id}` : '/games', {
+        method: game ? 'PUT' : 'POST',
         body: JSON.stringify(parsed.data),
       });
-      setCreated(game.name);
+      if (onSaved) return onSaved(saved);
+      setCreated(saved);
       setName(undefined);
       setStats([emptyStat(0)]);
     } catch (cause) {
@@ -107,7 +130,8 @@ export function CreateGameForm() {
       <div role="status">
         {created && (
           <div className={styles.success}>
-            « {created} » est déclaré : il est disponible dans le dashboard de vos tournois.{' '}
+            « {created.name} » est déclaré : il est disponible dans le dashboard de vos tournois.{' '}
+            <Link href={`/jeux/${created.slug}`}>Voir le jeu</Link> ·{' '}
             <Link href="/mes-tournois">Retour à mes tournois</Link>
           </div>
         )}
@@ -115,7 +139,7 @@ export function CreateGameForm() {
 
       <form
         className={styles.form}
-        aria-label="Nouveau jeu"
+        aria-label={game ? `Modifier ${game.name}` : 'Nouveau jeu'}
         noValidate
         onSubmit={(event) => void handleSubmit(event)}
       >
@@ -199,7 +223,13 @@ export function CreateGameForm() {
 
         <div className={styles.actions}>
           <button type="submit" className={styles.submit} disabled={pending}>
-            {pending ? 'Déclaration…' : 'Déclarer le jeu'}
+            {game
+              ? pending
+                ? 'Enregistrement…'
+                : 'Enregistrer les modifications'
+              : pending
+                ? 'Déclaration…'
+                : 'Déclarer le jeu'}
           </button>
         </div>
       </form>

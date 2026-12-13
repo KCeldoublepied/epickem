@@ -45,6 +45,7 @@ model User {
   pickemAnswers        PickemAnswer[]
   pointsEntries        PointsEntry[]
   auditLogs            AuditLog[]
+  declaredGames        Game[]
 
   @@map("users")
 }
@@ -73,12 +74,15 @@ model Session {
 
 /// Jeu (ou sport) sur lequel portent les tournois.
 model Game {
-  id        String   @id @default(uuid()) @db.Uuid
-  name      String
-  slug      String   @unique
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String   @unique
+  /// Compte qui a déclaré le jeu, seul à pouvoir le modifier ; vide pour les jeux du seed.
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  createdBy   User?      @relation(fields: [createdById], references: [id], onDelete: SetNull)
   stats       GameStat[]
   tournaments Tournament[]
   teams       Team[]

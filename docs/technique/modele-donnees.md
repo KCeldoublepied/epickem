@@ -158,15 +158,18 @@ Index sur `userId`.
 
 ### Game — table `games`
 
-Jeu (ou sport) sur lequel portent les tournois.
+Jeu (ou sport) sur lequel portent les tournois. Sans rôle global, un jeu appartient au compte qui
+l'a déclaré : lui seul le modifie, et le supprime tant qu'aucun tournoi ni aucune équipe ne
+l'utilise (#13). Les jeux du seed n'ont pas d'auteur.
 
-| Champ       | Type       | Contraintes                   | Description                    |
-| ----------- | ---------- | ----------------------------- | ------------------------------ |
-| `id`        | `String`   | clé primaire, défaut `uuid()` | Identifiant.                   |
-| `name`      | `String`   |                               |                                |
-| `slug`      | `String`   | unique                        |                                |
-| `createdAt` | `DateTime` | défaut `now()`                | Date de création.              |
-| `updatedAt` | `DateTime` | mis à jour automatiquement    | Date de dernière modification. |
+| Champ         | Type       | Contraintes                    | Description                    |
+| ------------- | ---------- | ------------------------------ | ------------------------------ |
+| `id`          | `String`   | clé primaire, défaut `uuid()`  | Identifiant.                   |
+| `name`        | `String`   |                                |                                |
+| `slug`        | `String`   | unique                         |                                |
+| `createdById` | `String`   | facultatif, → `User` (SetNull) | Compte qui a déclaré le jeu.   |
+| `createdAt`   | `DateTime` | défaut `now()`                 | Date de création.              |
+| `updatedAt`   | `DateTime` | mis à jour automatiquement     | Date de dernière modification. |
 
 ### GameStat — table `game_stats`
 

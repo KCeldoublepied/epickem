@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 
 import { SiteHeader } from '../../site-header';
 import styles from '../../tournois/tournament-form.module.css';
@@ -12,6 +13,9 @@ export default function NewGamePage() {
     <div className={styles.page}>
       <SiteHeader />
       <main className={styles.main}>
+        <p className={styles.breadcrumb}>
+          <Link href="/jeux">Jeux</Link>
+        </p>
         <h1 className={styles.title}>Déclarer un jeu</h1>
         <CreateGameForm />
       </main>

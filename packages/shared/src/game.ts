@@ -24,6 +24,8 @@ const LABEL_ERROR = 'De 1 à 50 caractères.';
 const label = z.string(LABEL_ERROR).trim().min(1, LABEL_ERROR).max(50, LABEL_ERROR);
 
 export const gameStatSchema = z.object({
+  /** Statistique existante, à la modification : elle garde sa clé, donc les valeurs relevées. */
+  id: z.uuid().optional(),
   label,
   type: z.enum(STAT_TYPES),
   scope: z.enum(STAT_SCOPES).default('PARTICIPANT'),
@@ -56,5 +58,27 @@ export const createGameSchema = z
     });
   });
 export type CreateGameInput = z.infer<typeof createGameSchema>;
+
+export interface GameStatDetail {
+  id: string;
+  /** Identifiant stable dans les données de manche (ex. "kills"). */
+  key: string;
+  label: string;
+  type: StatType;
+  scope: StatScope;
+  options: string[];
+}
+
+/** `GET /games/:slug` : le jeu, ses statistiques et listes (personnages, cartes…). */
+export interface GameDetail {
+  id: string;
+  slug: string;
+  name: string;
+  stats: GameStatDetail[];
+  /** Tournois qui se jouent sur ce jeu : tant qu'il y en a, il ne se supprime pas. */
+  tournamentCount: number;
+  /** Le compte connecté l'a déclaré : lui seul le modifie. */
+  canEdit: boolean;
+}
 /** Déclaration telle qu'un formulaire la saisit. */
 export type CreateGameFormInput = z.input<typeof createGameSchema>;
