@@ -1,0 +1,253 @@
+/* Pronostics match par match (#18). */
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.intro,
+.empty,
+.total {
+  margin: 0;
+  color: var(--epk-text-muted);
+}
+
+.notice {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--epk-primary);
+  background: var(--epk-surface-raised);
+}
+
+.sectionTitle {
+  margin: 0 0 12px;
+}
+
+.count {
+  margin-left: 6px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--epk-surface-raised);
+  font-size: 0.85em;
+}
+
+.cards {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+}
+
+.card {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--epk-divider);
+  background: var(--epk-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.context {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 0.85rem;
+  color: var(--epk-text-muted);
+}
+
+.fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 8px;
+}
+
+/* Choix du vainqueur : toute la tuile est cliquable, la case reste visible (pas que la couleur). */
+.choice {
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 2px solid var(--epk-border);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 2px 10px;
+  cursor: pointer;
+}
+
+.choice:has(input:checked) {
+  border-color: var(--epk-primary);
+  background: var(--epk-surface-raised);
+}
+
+.choice:has(input:focus-visible) {
+  outline: 3px solid var(--epk-accent);
+  outline-offset: 2px;
+}
+
+.choice input {
+  grid-row: span 2;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--epk-primary);
+}
+
+.choiceName {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.share {
+  font-size: 0.85rem;
+  color: var(--epk-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.score {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.saved,
+.error {
+  margin: 0;
+}
+
+.saved:empty,
+.error:empty {
+  display: none;
+}
+
+.saved {
+  color: var(--epk-success);
+}
+
+.error {
+  color: var(--epk-error);
+}
+
+.versus {
+  margin: 0;
+  font-weight: 600;
+}
+
+.mine {
+  margin: 0;
+}
+
+.outcome {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--epk-border);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.outcome[data-status='CORRECT'] {
+  border-color: var(--epk-success);
+  color: var(--epk-success);
+}
+
+.outcome[data-status='PARTIAL'] {
+  border-color: var(--epk-accent);
+  color: var(--epk-accent);
+}
+
+.outcome[data-status='WRONG'] {
+  border-color: var(--epk-error);
+  color: var(--epk-error);
+}
+
+.bars {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--epk-surface-raised);
+  overflow: hidden;
+}
+
+.bar > span {
+  display: block;
+  height: 100%;
+  background: var(--epk-primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bar > span {
+    transition: width 0.3s ease;
+  }
+}
+
+.others summary {
+  cursor: pointer;
+  color: var(--epk-link);
+}
+
+.othersList {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

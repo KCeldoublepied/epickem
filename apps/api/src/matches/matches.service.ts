@@ -293,6 +293,38 @@ export class MatchesService {
   }
 
   /**
+   * Lance un match : il passe « en cours », ce qui ferme ses pronostics (#18). Le résultat se
+   * saisit ensuite comme pour un match programmé.
+   */
+  async startMatch(userId: string, tournamentId: string, matchId: string): Promise<void> {
+    await this.tournaments.assertOrganizer(userId, tournamentId);
+    await this.prisma.$transaction(async (tx) => {
+      if ((await lockStatus(tx, tournamentId)) !== 'IN_PROGRESS') {
+        throw new ConflictException('Le tournoi n’est pas en cours');
+      }
+      // Le match d'abord verrouillé, l'heure de lancement ensuite : un pronostic enregistré
+      // juste avant (il tenait le verrou) reste antérieur au lancement, aussi dans les données.
+      await tx.$queryRaw`SELECT id FROM matches WHERE id = ${matchId}::uuid FOR UPDATE`;
+      const match = await tx.match.findFirst({
+        where: { id: matchId, stage: { tournamentId } },
+        select: { status: true, participants: { select: { participantId: true, isBye: true } } },
+      });
+      if (!match) throw new NotFoundException('Match introuvable');
+      if (match.status !== 'SCHEDULED') {
+        throw new ConflictException('Ce match est déjà lancé ou joué');
+      }
+      if (match.participants.some((slot) => slot.isBye || slot.participantId === null)) {
+        throw new ConflictException('Ce match attend encore ses participants');
+      }
+      await tx.match.update({
+        where: { id: matchId },
+        data: { status: 'LIVE', startedAt: new Date() },
+      });
+    });
+    this.live.bracketUpdated(tournamentId);
+  }
+
+  /**
    * Ronde suisse suivante (#29), tirée par l'organisateur quand la ronde en cours est finie.
    * Jusque-là, un résultat se corrige encore : les appariements en dépendent.
    */

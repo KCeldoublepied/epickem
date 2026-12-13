@@ -7,6 +7,7 @@ import type {
   PublicMatch,
   PublicStage,
   StageMatches,
+  TournamentPredictions,
   TournamentSchedule,
   TournamentSummary,
   UserProfile,
@@ -28,7 +29,9 @@ export function TournamentOverview({
   schedule,
   account,
   myRank,
+  predictions,
   onShowLeaderboard,
+  onShowPredictions,
   version,
 }: {
   /** Incrémentée quand les résultats changent. */
@@ -38,8 +41,13 @@ export function TournamentOverview({
   schedule: TournamentSchedule | undefined;
   account: UserProfile | undefined;
   myRank: Leaderboard | undefined;
+  predictions: TournamentPredictions | undefined;
   onShowLeaderboard: () => void;
+  onShowPredictions: () => void;
 }) {
+  // Matchs ouverts que le compte n'a pas encore pronostiqués.
+  const toPredict =
+    predictions?.matches.filter((entry) => !entry.locked && !entry.mine).length ?? 0;
   const participants = new Map((schedule?.participants ?? []).map((item) => [item.id, item]));
   const versus = (match: PublicMatch) =>
     `${slotName(match.slots[0], participants)} contre ${slotName(match.slots[1], participants)}`;
@@ -126,9 +134,22 @@ export function TournamentOverview({
         )}
         {last && <Tile label="Dernier résultat">{matchSummary(last, participants)}</Tile>}
         <Tile label="Mes pronostics">
+          {account && !predictions?.isOrganizer && toPredict > 0 && (
+            <>
+              <button type="button" className={styles.linkButton} onClick={onShowPredictions}>
+                {toPredict} match{toPredict > 1 ? 's' : ''} à pronostiquer
+              </button>
+              <br />
+            </>
+          )}
           {!account ? (
             <>
-              <Link href="/connexion">Connectez-vous</Link> pour suivre votre place au classement.
+              <Link
+                href={`/connexion?retour=${encodeURIComponent(`/tournois/voir/${tournament.slug}`)}`}
+              >
+                Connectez-vous
+              </Link>{' '}
+              pour pronostiquer et suivre votre place au classement.
             </>
           ) : myRank?.me ? (
             <>

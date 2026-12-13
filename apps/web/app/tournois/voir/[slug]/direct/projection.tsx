@@ -9,8 +9,10 @@ import {
   type PublicParticipant,
   groupName,
   type PublicStage,
+  type MatchPredictions,
   type ScheduledMatch,
   type StageMatches,
+  type TournamentPredictions,
   type TournamentSchedule,
   type TournamentSummary,
 } from '@epickem/shared';
@@ -58,6 +60,12 @@ export function Projection({ slug }: { slug: string }) {
 
   const participants = new Map((schedule?.participants ?? []).map((item) => [item.id, item]));
   const pageUrl = useOrigin() + `/tournois/voir/${slug}`;
+  // Répartition du public sur les matchs à venir et en cours (02-H).
+  const crowds = new Map(
+    (useApi<TournamentPredictions>(`${base}/predictions`, version).data?.matches ?? []).map(
+      (entry) => [entry.matchId, entry.crowd],
+    ),
+  );
 
   if (tournament.error) {
     return (
@@ -108,6 +116,7 @@ export function Projection({ slug }: { slug: string }) {
                 title="En cours"
                 matches={schedule?.live.slice(0, LIVE_SHOWN) ?? []}
                 participants={participants}
+                crowds={crowds}
                 empty=""
                 live
               />
@@ -119,6 +128,7 @@ export function Projection({ slug }: { slug: string }) {
               title="À suivre"
               matches={schedule?.upcoming.slice(0, NEXT_SHOWN) ?? []}
               participants={participants}
+              crowds={crowds}
               empty="Les prochains matchs attendent leurs qualifiés."
             />
           )}
@@ -170,6 +180,7 @@ function MatchBlock({
   participants,
   empty,
   live = false,
+  crowds,
 }: {
   id: string;
   title: string;
@@ -177,6 +188,8 @@ function MatchBlock({
   participants: ReadonlyMap<string, PublicParticipant>;
   empty: string;
   live?: boolean;
+  /** Répartition des pronostics du public, par match. */
+  crowds?: ReadonlyMap<string, MatchPredictions['crowd']>;
 }) {
   return (
     <section aria-labelledby={`${id}-titre`}>
@@ -190,6 +203,7 @@ function MatchBlock({
           {matches.map((match) => (
             <li key={match.id} className={styles.match} data-live={live || undefined}>
               <MatchLine match={match} participants={participants} />
+              <CrowdLine crowd={crowds?.get(match.id)} match={match} participants={participants} />
             </li>
           ))}
         </ul>
@@ -233,6 +247,33 @@ function MatchLine({
         <span data-winner={b?.isWinner || undefined}>{slotName(b, participants)}</span>
       </p>
     </>
+  );
+}
+
+/** « Le public : 62 % Karmine Corp · 38 % Vitality (13 pronostics) ». */
+function CrowdLine({
+  crowd,
+  match,
+  participants,
+}: {
+  crowd: MatchPredictions['crowd'] | undefined;
+  match: ScheduledMatch;
+  participants: ReadonlyMap<string, PublicParticipant>;
+}) {
+  if (!crowd || crowd.total === 0) return null;
+  const shares = match.slots
+    .flatMap((slot) => (slot.participantId ? [slot.participantId] : []))
+    .map((participantId) => ({
+      name: participants.get(participantId)?.displayName ?? 'Inconnu',
+      share: Math.round(((crowd.picks[participantId] ?? 0) / crowd.total) * 100),
+    }))
+    .sort((a, b) => b.share - a.share)
+    .slice(0, 3);
+  return (
+    <p className={styles.crowd}>
+      Le public : {shares.map(({ name, share }) => `${share} % ${name}`).join(' · ')} ({crowd.total}{' '}
+      pronostic{crowd.total > 1 ? 's' : ''})
+    </p>
   );
 }
 

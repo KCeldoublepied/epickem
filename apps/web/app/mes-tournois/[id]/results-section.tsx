@@ -116,9 +116,10 @@ function Rounds({
   ));
 }
 
-/** Match à saisir : ses deux adversaires sont connus et il n'est pas encore joué. */
+/** Match à saisir : ses adversaires sont connus et il n'est pas encore joué (lancé ou non). */
 export const isReady = (match: PublicMatch) =>
-  match.status === 'SCHEDULED' && match.slots.every((slot) => slot.participantId !== null);
+  (match.status === 'SCHEDULED' || match.status === 'LIVE') &&
+  match.slots.every((slot) => slot.participantId !== null);
 
 export function MatchResult({
   tournamentId,

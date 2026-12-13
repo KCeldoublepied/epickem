@@ -105,7 +105,7 @@ const PUBLIC_LISTING = {
 } satisfies Prisma.TournamentWhereInput;
 
 /** Tournoi ouvert par son lien : publié, et public ou non répertorié. */
-const byLink = (slug: string) =>
+export const byLink = (slug: string) =>
   ({
     slug,
     visibility: { in: ['PUBLIC', 'UNLISTED'] },

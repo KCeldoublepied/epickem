@@ -13,7 +13,7 @@ import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { TournamentsService } from './tournaments.service';
 
-const MATCH_SELECT = {
+export const MATCH_SELECT = {
   id: true,
   round: true,
   position: true,
@@ -41,7 +41,7 @@ const MATCH_SELECT = {
 
 type MatchRow = Prisma.MatchGetPayload<{ select: typeof MATCH_SELECT }>;
 
-const PARTICIPANT_SELECT = { id: true, displayName: true, seed: true } as const;
+export const PARTICIPANT_SELECT = { id: true, displayName: true, seed: true } as const;
 
 /** Ordre d'affichage d'une phase : côté de l'arbre, poule, tour, position. */
 const MATCH_ORDER: Prisma.MatchOrderByWithRelationInput[] = [
@@ -215,7 +215,7 @@ function byGroupLabel(a: string, b: string): number {
 
 const iso = (date: Date | null) => date?.toISOString() ?? null;
 
-function toPublicMatch({ participants, ...row }: MatchRow): PublicMatch {
+export function toPublicMatch({ participants, ...row }: MatchRow): PublicMatch {
   return {
     ...row,
     scheduledAt: iso(row.scheduledAt),

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useSyncExternalStore } from 'react';
 
 import styles from './compte.module.css';
 
@@ -16,13 +17,19 @@ const TABS = [
  */
 export function AccountTabs() {
   const pathname = usePathname();
+  // La page de retour (?retour=…) suit le passage de la connexion à l'inscription.
+  const search = useSyncExternalStore(
+    () => () => undefined,
+    () => window.location.search,
+    () => '',
+  );
 
   return (
     <nav aria-label="Accès au compte" className={styles.tabs}>
       {TABS.map(({ href, label }) => (
         <Link
           key={href}
-          href={href}
+          href={`${href}${search}`}
           className={styles.tab}
           aria-current={pathname === href ? 'page' : undefined}
         >

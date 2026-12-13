@@ -132,6 +132,14 @@
   color: var(--epk-accent);
 }
 
+/* Répartition des pronostics du public, sous le match. */
+.crowd {
+  margin: 6px 0 0;
+  font-size: 0.75em;
+  color: var(--epk-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .score {
   font-weight: 800;
   font-variant-numeric: tabular-nums;

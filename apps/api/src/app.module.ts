@@ -12,6 +12,7 @@ import { GamesModule } from './games/games.module';
 import { HealthController } from './health/health.controller';
 import { LeaderboardsModule } from './leaderboards/leaderboards.module';
 import { MatchesModule } from './matches/matches.module';
+import { PredictionsModule } from './predictions/predictions.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { TeamsModule } from './teams/teams.module';
 import { TournamentsModule } from './tournaments/tournaments.module';
@@ -30,6 +31,7 @@ z.config(z.locales.fr());
     ConnectorsModule,
     LeaderboardsModule,
     MatchesModule,
+    PredictionsModule,
   ],
   controllers: [HealthController],
   providers: [
