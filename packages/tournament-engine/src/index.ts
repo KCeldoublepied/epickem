@@ -12,6 +12,7 @@ import { bracketSize, byeCount } from './placement';
 import { bestOfForRound } from './single-elimination';
 
 export * from './placement';
+export * from './scoring';
 export * from './seeding';
 export * from './single-elimination';
 export * from './standings';

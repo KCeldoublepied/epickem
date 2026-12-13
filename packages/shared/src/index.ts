@@ -23,6 +23,7 @@ export * from './game-catalog';
 export * from './leaderboard';
 export * from './live';
 export * from './registration';
+export * from './scoring';
 export * from './stages';
 export * from './team';
 export * from './theme';
