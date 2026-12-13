@@ -13,6 +13,7 @@ import { bestOfForRound } from './single-elimination';
 
 export * from './double-elimination';
 export * from './placement';
+export * from './round-robin';
 export * from './seeding';
 export * from './single-elimination';
 export * from './standings';

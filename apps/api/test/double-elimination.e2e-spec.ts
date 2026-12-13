@@ -9,7 +9,8 @@ import { PrismaService } from '../src/prisma/prisma.service';
 
 // Double élimination (#27) jouée de bout en bout par l'API, sur une vraie base PostgreSQL.
 const DOMAIN = 'double.e2e.test';
-const run = Date.now().toString(36);
+// Lettre propre au fichier : deux fichiers lancés dans la même milliseconde ne se mélangent pas.
+const run = `d${Date.now().toString(36)}`;
 
 describe('double élimination', () => {
   let app: INestApplication;

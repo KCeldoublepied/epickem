@@ -73,6 +73,7 @@ export function TournamentOverview({
       {finalStage && finalMatches && (
         <Podium
           format={finalStage.format}
+          table={finalStage.table}
           matches={finalMatches.matches}
           participants={new Map(finalMatches.participants.map((item) => [item.id, item]))}
         />

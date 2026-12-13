@@ -9,7 +9,8 @@ import { PrismaService } from '../src/prisma/prisma.service';
 
 // Journal d'audit (#26) sur une vraie base PostgreSQL, protections du déclencheur comprises.
 const DOMAIN = 'audit.e2e.test';
-const run = Date.now().toString(36);
+// Lettre propre au fichier : deux fichiers lancés dans la même milliseconde ne se mélangent pas.
+const run = `a${Date.now().toString(36)}`;
 
 describe('journal d’audit', () => {
   let app: INestApplication;

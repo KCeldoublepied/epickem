@@ -11,7 +11,9 @@ import {
 import {
   type BracketMatch,
   generateDoubleElimination,
+  generateRoundRobin,
   generateSingleElimination,
+  type GroupMatch,
   type MatchRef,
 } from '@epickem/tournament-engine';
 import { recordAudit } from '../audit/audit';
@@ -34,6 +36,34 @@ async function lockStatus(tx: Prisma.TransactionClient, tournamentId: string): P
 
 /** Place d'un qualifié dans le match suivant : le match impair va en place 1, le pair en 2. */
 const slotFrom = (position: number) => (position % 2 === 1 ? 1 : 2);
+
+/** Écrit le calendrier des poules : des matchs indépendants, sans exempt ni suivant. */
+async function saveGroups(
+  tx: Prisma.TransactionClient,
+  stageId: string,
+  matches: readonly GroupMatch[],
+): Promise<void> {
+  const ids = matches.map(() => randomUUID());
+  await tx.match.createMany({
+    data: matches.map((match, index) => ({
+      id: ids[index] as string,
+      stageId,
+      groupLabel: match.group,
+      round: match.round,
+      position: match.position,
+      bestOf: match.bestOf,
+    })),
+  });
+  await tx.matchParticipant.createMany({
+    data: matches.flatMap((match, index) =>
+      match.slots.map((participantId, slot) => ({
+        matchId: ids[index] as string,
+        slot: slot + 1,
+        participantId,
+      })),
+    ),
+  });
+}
 
 /**
  * Met un participant (ou un exempt, `null`) à sa place dans un match, puis règle ce match s'il
@@ -157,10 +187,14 @@ export class MatchesService {
       if (!stage) throw new ConflictException('Définissez d’abord la structure du tournoi');
       const parsed = stageInputSchema.safeParse(stage);
       const phase = parsed.success ? parsed.data : null;
-      if (phase?.format !== 'SINGLE_ELIMINATION' && phase?.format !== 'DOUBLE_ELIMINATION') {
+      if (
+        phase?.format !== 'SINGLE_ELIMINATION' &&
+        phase?.format !== 'DOUBLE_ELIMINATION' &&
+        phase?.format !== 'ROUND_ROBIN'
+      ) {
         throw new ConflictException(
           `Une phase « ${STAGE_FORMAT_LABELS[stage.format]} » ne se lance pas encore : ` +
-            'seules l’élimination simple et la double élimination sont prêtes.',
+            'élimination simple ou double et poules seulement.',
         );
       }
 
@@ -173,19 +207,22 @@ export class MatchesService {
       if (entrants.length < 2) {
         throw new ConflictException('Il faut au moins 2 participants pour lancer le tournoi');
       }
-      let matches: BracketMatch[];
       try {
-        matches =
-          phase.format === 'SINGLE_ELIMINATION'
-            ? generateSingleElimination(entrants, phase.settings).matches
-            : generateDoubleElimination(entrants, phase.settings).matches;
+        if (phase.format === 'ROUND_ROBIN') {
+          await saveGroups(tx, stage.id, generateRoundRobin(entrants, phase.settings).matches);
+        } else {
+          const matches =
+            phase.format === 'SINGLE_ELIMINATION'
+              ? generateSingleElimination(entrants, phase.settings).matches
+              : generateDoubleElimination(entrants, phase.settings).matches;
+          await saveBracket(tx, stage.id, matches);
+        }
       } catch (error) {
         // Réglage que le moteur ne gère pas encore (qualifiés, placement…) : message prévu pour.
         if (error instanceof RangeError) throw new ConflictException(error.message);
         throw error;
       }
 
-      await saveBracket(tx, stage.id, matches);
       await tx.stage.update({ where: { id: stage.id }, data: { status: 'IN_PROGRESS' } });
       await tx.tournament.update({ where: { id: tournamentId }, data: { status: 'IN_PROGRESS' } });
       await recordAudit(tx, {
@@ -226,6 +263,7 @@ export class MatchesService {
           round: true,
           position: true,
           bracketSide: true,
+          groupLabel: true,
           bestOf: true,
           status: true,
           winnerNextMatchId: true,
@@ -355,13 +393,15 @@ export class MatchesService {
         _max: { round: true },
       });
       const result = (recorded: [number, number]) => ({
-        round: roundLabel(
-          match.stage.format,
-          match.bracketSide,
-          match.round,
-          (_max.round ?? match.round) - match.round,
-          match.position,
-        ),
+        round:
+          (match.groupLabel ? `Poule ${match.groupLabel} · ` : '') +
+          roundLabel(
+            match.stage.format,
+            match.bracketSide,
+            match.round,
+            (_max.round ?? match.round) - match.round,
+            match.position,
+          ),
         players: [first.participant?.displayName ?? '', second.participant?.displayName ?? ''] as [
           string,
           string,

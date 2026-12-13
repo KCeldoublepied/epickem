@@ -6,6 +6,7 @@ import {
   SCHEDULE_LIMIT,
   type ScheduledMatch,
   type StageMatches,
+  tableRules,
   type TournamentSchedule,
 } from '@epickem/shared';
 import type { Prisma } from '../generated/prisma/client';
@@ -65,6 +66,7 @@ export class TournamentViewService {
           name: true,
           format: true,
           status: true,
+          settings: true,
           _count: { select: { matches: true } },
         },
         orderBy: { order: 'asc' },
@@ -83,9 +85,10 @@ export class TournamentViewService {
       counts
         .filter((row) => row.stageId === stageId && (status === undefined || row.status === status))
         .reduce((sum, row) => sum + row._count._all, 0);
-    return stages.map(({ _count, ...stage }) => ({
+    return stages.map(({ _count, settings, ...stage }) => ({
       ...stage,
       matchCount: _count.matches,
+      table: tableRules(stage.format, settings),
       // Une revanche de grande finale inutile (annulée) n'est pas un match à jouer.
       progress: {
         played: count(stage.id, 'COMPLETED'),

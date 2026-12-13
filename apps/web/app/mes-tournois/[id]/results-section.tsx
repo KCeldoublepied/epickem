@@ -98,6 +98,7 @@ function Rounds({
       <ul className={styles.entries}>
         {round.matches.map((match) => (
           <li key={match.id} className={styles.entry}>
+            {match.groupLabel && <p className={styles.matchContext}>Poule {match.groupLabel}</p>}
             <MatchResult
               tournamentId={tournamentId}
               match={match}

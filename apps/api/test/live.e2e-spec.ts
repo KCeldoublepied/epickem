@@ -10,7 +10,8 @@ import { LiveGateway } from '../src/live/live.gateway';
 import { PrismaService } from '../src/prisma/prisma.service';
 
 // Vrai serveur Socket.io et vrais clients, sur une vraie base PostgreSQL.
-const run = Date.now().toString(36);
+// Lettre propre au fichier : deux fichiers lancés dans la même milliseconde ne se mélangent pas.
+const run = `v${Date.now().toString(36)}`;
 
 describe('temps réel', () => {
   let app: INestApplication;

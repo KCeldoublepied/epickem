@@ -1,7 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { type Leaderboard, type StageMatches, type TournamentDetail } from '@epickem/shared';
+import {
+  type Leaderboard,
+  type PublicMatch,
+  type PublicStage,
+  type StageMatches,
+  tableRules,
+  type TournamentDetail,
+} from '@epickem/shared';
 
 import formStyles from '../../tournois/tournament-form.module.css';
 import { ordinal, roundLabelOf } from '../../tournois/voir/[slug]/bracket-model';
@@ -30,7 +37,9 @@ export function ControlPanel({
   const [version, setVersion] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const loaded = useApi<StageMatches>(`/me/tournaments/${tournament.id}/stages/1/matches`, version);
-  const format = tournament.stages[0]?.format ?? 'SINGLE_ELIMINATION';
+  const stage = tournament.stages[0];
+  const format = stage?.format ?? 'SINGLE_ELIMINATION';
+  const table = stage ? tableRules(stage.format, stage.settings) : null;
 
   // Le match saisi quitte la liste : le focus passe au suivant à saisir, sinon il retomberait
   // en haut de la page. Une manche entière se saisit ainsi au clavier, d'affilée.
@@ -54,6 +63,7 @@ export function ControlPanel({
           <Progress
             data={data}
             format={format}
+            table={table}
             tournamentId={tournament.id}
             onShowResults={onShowResults}
             onSaved={(summary) => {
@@ -75,12 +85,14 @@ export function ControlPanel({
 function Progress({
   data: { matches, participants },
   format,
+  table,
   tournamentId,
   onShowResults,
   onSaved,
 }: {
   data: StageMatches;
   format: TournamentDetail['stages'][number]['format'];
+  table: PublicStage['table'];
   tournamentId: string;
   onShowResults: () => void;
   onSaved: (summary: string) => void;
@@ -92,7 +104,11 @@ function Progress({
   );
   const played = real.filter((match) => match.status === 'COMPLETED').length;
   const ready = real.filter(isReady).sort((a, b) => a.round - b.round || a.position - b.position);
-  const labelOf = roundLabelOf(format, matches);
+  const roundOf = roundLabelOf(format, matches);
+  const labelOf = (match: PublicMatch) =>
+    (match.groupLabel ? `Poule ${match.groupLabel} · ` : '') + roundOf(match);
+  // Plusieurs poules : pas de podium commun, chaque poule a son classement.
+  const groups = new Set(matches.map((match) => match.groupLabel)).size;
 
   return (
     <>
@@ -108,10 +124,10 @@ function Progress({
         max={Math.max(real.length, 1)}
         aria-hidden="true"
       />
-      {real.length > 0 && played === real.length && (
+      {real.length > 0 && played === real.length && groups === 1 && (
         <>
           <h3>Podium</h3>
-          <Podium format={format} matches={matches} participants={byId} />
+          <Podium format={format} table={table} matches={matches} participants={byId} />
         </>
       )}
       {ready.length > 0 ? (
