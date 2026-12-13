@@ -9,6 +9,15 @@ import { ApiRequestError, apiFetch, NETWORK_ERROR } from '../../api-client';
 import styles from '../compte.module.css';
 import { FormAlert, PasswordField, TextField, TOO_MANY_ATTEMPTS } from '../fields';
 
+/**
+ * Page d'où vient le visiteur (`?retour=/tournois/voir/…`), pour l'y ramener une fois connecté.
+ * Seulement une adresse du site : `//autre-site` ou `/\autre-site` mèneraient ailleurs.
+ */
+export function returnPath(): string {
+  const back = new URLSearchParams(window.location.search).get('retour');
+  return back && /^\/(?![/\\])/.test(back) ? back : '/';
+}
+
 export function LoginForm() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +43,7 @@ export function LoginForm() {
         method: 'POST',
         body: JSON.stringify(parsed.data),
       });
-      router.replace('/');
+      router.replace(returnPath());
       router.refresh();
     } catch (cause) {
       setError(loginErrorMessage(cause));

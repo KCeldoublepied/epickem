@@ -7,6 +7,7 @@ import {
   LIVE_EVENTS,
   type PublicStage,
   scheduleAnnouncements,
+  type TournamentPredictions,
   type TournamentSchedule,
   type TournamentSummary,
   type UserProfile,
@@ -34,13 +35,20 @@ export function PublicTournament({ slug }: { slug: string }) {
   const announcer = useAnnouncer();
 
   // Sans connexion, /me répond 401 : `data` reste vide.
-  const account = useApi<UserProfile>('/me', 0).data;
+  const me = useApi<UserProfile>('/me', 0);
+  const account = me.data;
+  // null tant que /me n'a pas répondu : ni « connectez-vous » ni formulaire ne clignotent.
+  const loggedIn = account ? true : me.error ? false : null;
   const stages = useApi<PublicStage[]>(`${base}/stages`, version);
   const schedule = useApi<TournamentSchedule>(`${base}/schedule`, version);
   const myRank = useApi<Leaderboard>(
     account ? `${base}/leaderboard?limit=1` : null,
     leaderboardVersion,
   ).data;
+  // Rechargés à chaque signal du direct (un match lancé ferme ses pronostics) et après un pronostic.
+  const [predictionsVersion, setPredictionsVersion] = useState(0);
+  const predictions = useApi<TournamentPredictions>(`${base}/predictions`, predictionsVersion);
+  const refreshPredictions = useCallback(() => setPredictionsVersion((value) => value + 1), []);
 
   const load = useCallback(() => apiFetch<TournamentSummary>(base).then(setTournament), [base]);
 
@@ -73,6 +81,8 @@ export function PublicTournament({ slug }: { slug: string }) {
 
   const status = useLive(LIVE_EVENTS.watchTournament, slug, (signal) => {
     if (signal !== 'bracket') setLeaderboardVersion((value) => value + 1);
+    // Points accordés : le statut des pronostics a changé aussi.
+    refreshPredictions();
     if (signal === 'leaderboard') return;
     setVersion((value) => value + 1);
     // Échec ignoré : l'affichage garde ses données, le prochain signal réessaiera.
@@ -87,9 +97,9 @@ export function PublicTournament({ slug }: { slug: string }) {
     document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   }, [tab]);
 
-  function showLeaderboard() {
+  function showTab(next: TabId) {
     focusTab.current = true;
-    setTab('pronostiqueurs');
+    setTab(next);
   }
 
   if (alert) {
@@ -138,7 +148,9 @@ export function PublicTournament({ slug }: { slug: string }) {
         schedule={schedule.data}
         account={account}
         myRank={myRank}
-        onShowLeaderboard={showLeaderboard}
+        predictions={predictions.data}
+        onShowLeaderboard={() => showTab('pronostiqueurs')}
+        onShowPredictions={() => showTab('pronostics')}
         version={version}
       />
       <LiveBar status={status} announcer={announcer} />
@@ -149,6 +161,9 @@ export function PublicTournament({ slug }: { slug: string }) {
         announce={announce}
         stages={stages}
         schedule={schedule}
+        predictions={predictions}
+        loggedIn={loggedIn}
+        onPredicted={refreshPredictions}
         tab={tab}
         onTabChange={setTab}
       />

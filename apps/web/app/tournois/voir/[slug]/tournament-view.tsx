@@ -7,6 +7,7 @@ import {
   type PublicStage,
   STAGE_FORMAT_LABELS,
   type StageMatches,
+  type TournamentPredictions,
   type TournamentSchedule,
 } from '@epickem/shared';
 
@@ -16,11 +17,13 @@ import { bracketSections, byName } from './bracket-model';
 import { BracketView } from './bracket-view';
 import { MatchList } from './match-list';
 import { ParticipantsView } from './participants-view';
+import { PredictionsView } from './predictions-view';
 import { ScheduleView } from './schedule-view';
 import { StandingsView } from './standings-view';
 import styles from './tournament-view.module.css';
 
 const TABS = [
+  { id: 'pronostics', label: 'Pronostiquer' },
   { id: 'arbre', label: 'Arbre' },
   { id: 'matchs', label: 'Matchs par tour' },
   { id: 'classement', label: 'Classement' },
@@ -60,9 +63,17 @@ export function TournamentView({
   announce,
   stages,
   schedule,
+  predictions,
+  loggedIn,
+  onPredicted,
   tab,
   onTabChange: setTab,
 }: {
+  /** Pronostics du tournoi, chargés par la page pour son résumé. */
+  predictions: Loaded<TournamentPredictions>;
+  /** null tant que la connexion n'est pas connue. */
+  loggedIn: boolean | null;
+  onPredicted: () => void;
   slug: string;
   /** Incrémentée quand les résultats changent : les vues rechargent leurs données. */
   version: number;
@@ -133,6 +144,15 @@ export function TournamentView({
   }
 
   const panel = () => {
+    if (tab === 'pronostics') {
+      return (
+        <Async loaded={predictions} what="les pronostics">
+          {(data) => (
+            <PredictionsView slug={slug} data={data} loggedIn={loggedIn} onChange={onPredicted} />
+          )}
+        </Async>
+      );
+    }
     if (tab === 'pronostiqueurs') {
       return (
         <LeaderboardView

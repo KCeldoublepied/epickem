@@ -66,6 +66,17 @@ export class MatchesController {
     return this.matches.reportResult(user.id, id, matchId, body);
   }
 
+  /** Lance un match : il passe en cours, ce qui ferme ses pronostics. */
+  @Post('tournaments/:id/matches/:matchId/start')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  startMatch(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('matchId', ParseUUIDPipe) matchId: string,
+  ): Promise<void> {
+    return this.matches.startMatch(user.id, id, matchId);
+  }
+
   /** Saisit ou corrige le classement d'une partie FFA : place et kills de chacun. */
   @Put('tournaments/:id/matches/:matchId/ranking')
   @HttpCode(HttpStatus.NO_CONTENT)

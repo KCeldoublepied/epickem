@@ -13,6 +13,7 @@ import {
 
 import { ApiRequestError, apiFetch, NETWORK_ERROR } from '../../api-client';
 import styles from '../compte.module.css';
+import { returnPath } from '../connexion/login-form';
 import { FormAlert, PasswordField, TextField, TOO_MANY_ATTEMPTS } from '../fields';
 
 type FieldName = 'username' | 'email' | 'password';
@@ -83,7 +84,7 @@ export function RegisterForm() {
         method: 'POST',
         body: JSON.stringify(body),
       });
-      router.replace('/');
+      router.replace(returnPath());
       router.refresh();
     } catch (cause) {
       setPending(false);

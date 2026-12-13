@@ -13,7 +13,7 @@ import {
 
 import { ApiRequestError, apiFetch, NETWORK_ERROR } from '../../api-client';
 import formStyles from '../../tournois/tournament-form.module.css';
-import { ordinal, roundLabelOf } from '../../tournois/voir/[slug]/bracket-model';
+import { ordinal, roundLabelOf, slotName } from '../../tournois/voir/[slug]/bracket-model';
 import { Podium } from '../../tournois/voir/[slug]/podium';
 import { Async, useApi } from '../../use-api';
 import styles from './dashboard.module.css';
@@ -102,6 +102,10 @@ export function ControlPanel({
               setVersion((value) => value + 1);
               onResult();
             }}
+            onStarted={(versus) => {
+              setNotice(`${versus} : match lancé, les pronostics sont fermés.`);
+              setVersion((value) => value + 1);
+            }}
           />
         )}
       </Async>
@@ -109,6 +113,56 @@ export function ControlPanel({
         <Predictors slug={tournament.slug} version={version} />
       )}
     </section>
+  );
+}
+
+/**
+ * Lance un match (#18) : il passe en cours, et ses pronostics ferment aussitôt. Facultatif : sans
+ * lancement, ils ferment à l'heure prévue du match, ou à la saisie du résultat.
+ */
+function StartMatch({
+  tournamentId,
+  match,
+  versus,
+  onStarted,
+}: {
+  tournamentId: string;
+  match: PublicMatch;
+  versus: string;
+  onStarted: (versus: string) => void;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function start() {
+    setPending(true);
+    setError(null);
+    try {
+      await apiFetch<void>(`/tournaments/${tournamentId}/matches/${match.id}/start`, {
+        method: 'POST',
+      });
+      onStarted(versus);
+    } catch (cause) {
+      setError(cause instanceof ApiRequestError ? cause.message : NETWORK_ERROR);
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className={styles.startMatch}>
+      <button
+        type="button"
+        className={styles.small}
+        disabled={pending}
+        onClick={() => void start()}
+      >
+        {pending ? 'Lancement…' : 'Lancer le match'}
+        <span className={styles.srOnly}> {versus} et fermer ses pronostics</span>
+      </button>
+      <p role="alert" className={formStyles.fieldError}>
+        {error}
+      </p>
+    </div>
   );
 }
 
@@ -120,7 +174,10 @@ function Progress({
   tournamentId,
   onShowResults,
   onSaved,
+  onStarted,
 }: {
+  /** Match lancé : ses pronostics sont fermés. */
+  onStarted: (versus: string) => void;
   data: StageMatches;
   format: TournamentDetail['stages'][number]['format'];
   table: PublicStage['table'];
@@ -196,7 +253,19 @@ function Progress({
           <ul className={styles.entries} data-ready>
             {ready.slice(0, READY_SHOWN).map((match) => (
               <li key={match.id} className={styles.entry}>
-                <p className={styles.matchContext}>{labelOf(match)}</p>
+                <div className={styles.matchHeader}>
+                  <p className={styles.matchContext}>{labelOf(match)}</p>
+                  {match.status === 'LIVE' ? (
+                    <span className={styles.liveTag}>En cours · pronostics fermés</span>
+                  ) : (
+                    <StartMatch
+                      tournamentId={tournamentId}
+                      match={match}
+                      versus={match.slots.map((slot) => slotName(slot, byId)).join(' contre ')}
+                      onStarted={onStarted}
+                    />
+                  )}
+                </div>
                 <MatchResult
                   tournamentId={tournamentId}
                   format={format}
