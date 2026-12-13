@@ -4,7 +4,7 @@ import type { ApiError } from '@epickem/shared';
  * Adresse de l'API vue par le navigateur. En ligne : /api, relayé vers l'API par le site
  * (API_PROXY_TARGET, voir next.config.mjs), pour que le cookie de session reste sur le domaine du site.
  */
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
 /** Message à afficher quand `apiFetch` rejette sans ApiRequestError (panne réseau). */
 export const NETWORK_ERROR = 'Impossible de joindre le serveur. Réessayez dans un instant.';

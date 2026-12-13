@@ -22,6 +22,13 @@ export class AuthGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    // Socket.io (ADR-0005) : abonnements publics seulement, aucune session n'y est lue.
+    if (context.getType() !== 'http') return isPublic === true;
+
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const token = extractToken(request);
     // Même sur une route publique, le compte est identifié s'il est connecté
@@ -29,10 +36,6 @@ export class AuthGuard implements CanActivate {
     const session = token ? await this.sessions.validate(token) : null;
     if (session) request.auth = session;
 
-    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
     if (!isPublic && !session) throw new UnauthorizedException('Connexion requise');
     return true;
   }

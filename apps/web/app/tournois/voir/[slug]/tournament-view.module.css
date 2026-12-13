@@ -314,7 +314,8 @@
   height: 8px;
   border-radius: 50%;
   background: var(--epk-live);
-  animation: pulse 1.4s ease-in-out infinite;
+  /* Trois pulsations, moins de 5 secondes, puis fixe (WCAG 2.2.2) : le texte dit déjà « en direct ». */
+  animation: pulse 1.4s ease-in-out 3;
 }
 
 @keyframes pulse {
@@ -389,7 +390,8 @@
   border-left: 1px solid var(--epk-divider);
 }
 
-.slot[data-winner] .score {
+/* Sans score (exempt, résultat sans manches), pas de case colorée vide : la coche suffit. */
+.slot[data-winner] .score:not(:empty) {
   background: var(--epk-primary);
   color: var(--epk-on-primary);
 }
@@ -631,6 +633,228 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* --- Résumé en tête de page ---------------------------------------------------------------- */
+
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.overviewHeading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.manage {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+  text-decoration: none;
+  background: var(--epk-primary);
+  color: var(--epk-on-primary);
+}
+
+.manage:hover {
+  background: var(--epk-primary-hover);
+  color: var(--epk-on-primary);
+}
+
+.tiles {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.tile {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--epk-divider);
+  background: var(--epk-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tile dt {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--epk-text-muted);
+}
+
+/* Texte courant : un lien reste dans sa phrase au lieu de passer à la ligne. */
+.tile dd {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-top: 10px;
+  accent-color: var(--epk-accent);
+}
+
+.linkButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--epk-link);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+  min-height: 24px;
+}
+
+/* Podium : la place est écrite, la couleur et la taille ne font que la souligner. */
+.podium {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  /* Trois colonnes jusque sur téléphone : un podium se lit d'un coup d'œil. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr));
+  gap: 12px;
+}
+
+.podium li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--epk-divider);
+  background: var(--epk-surface);
+}
+
+.podium li[data-place='1'] {
+  border-color: var(--epk-accent);
+  box-shadow: inset 0 3px 0 var(--epk-accent);
+}
+
+.podiumPlace {
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: var(--epk-accent);
+}
+
+.podiumName {
+  font-size: 1.125rem;
+  font-weight: 700;
+  /* Coupe entre les mots, ou à la césure ; au milieu d'un mot seulement s'il ne tient pas. */
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+.podium li[data-place='1'] .podiumName {
+  font-size: 1.375rem;
+}
+
+@media (max-width: 720px) {
+  .podium {
+    gap: 8px;
+  }
+
+  .podium li {
+    padding: 12px 10px;
+  }
+
+  .podiumName,
+  .podium li[data-place='1'] .podiumName {
+    font-size: 0.9375rem;
+  }
+}
+
+/* --- Direct (#21) ---------------------------------------------------------------------- */
+
+.liveBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  font-size: 0.875rem;
+}
+
+.liveStatus {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.liveStatus[data-status='live'] {
+  color: var(--epk-live);
+}
+
+.liveStatus[data-status='offline'] {
+  color: var(--epk-text-muted);
+}
+
+.liveToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.liveToggle input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--epk-accent);
+}
+
+/* --- Classement des pronostiqueurs (#20) ------------------------------------------------- */
+
+.leaderboard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.myRank {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--epk-surface-raised);
+  box-shadow: inset 3px 0 0 var(--epk-accent);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.pager p {
+  margin: 0;
+}
+
+.pager .phase {
+  justify-content: center;
+}
+
+.pager .phase:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 @media (max-width: 720px) {

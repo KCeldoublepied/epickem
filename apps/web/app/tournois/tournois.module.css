@@ -235,6 +235,46 @@
   white-space: nowrap;
 }
 
+/* Lien en forme de bouton principal : `.secondaryLink` donne la forme, ceci la couleur. */
+.secondaryLink.primary {
+  border: 0;
+  background: var(--epk-primary);
+  color: var(--epk-on-primary);
+}
+
+.secondaryLink.primary:hover {
+  background: var(--epk-primary-hover);
+}
+
+/* Filtres de la liste : boutons à bascule, l'état est dit par aria-pressed et par le style. */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--epk-border);
+  background: transparent;
+  color: var(--epk-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filter:hover {
+  background: var(--epk-surface);
+}
+
+.filter[aria-pressed='true'] {
+  background: var(--epk-primary);
+  border-color: var(--epk-primary);
+  color: var(--epk-on-primary);
+}
+
 @media (max-width: 720px) {
   .main {
     padding: 24px 16px 48px;

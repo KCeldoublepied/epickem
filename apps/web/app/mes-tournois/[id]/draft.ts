@@ -37,6 +37,8 @@ export const SECTIONS = [
   ['participants', 'Participants'],
   ['structure', 'Structure'],
   ['registrations', 'Inscriptions'],
+  // Affichée une fois le tournoi lancé.
+  ['results', 'Matchs et résultats'],
 ] as const;
 export type SectionId = (typeof SECTIONS)[number][0];
 

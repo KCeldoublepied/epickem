@@ -52,6 +52,8 @@ table {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    /* Sinon une animation infinie, réduite à 0,01 ms, clignote à toute vitesse. */
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }

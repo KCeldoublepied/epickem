@@ -38,6 +38,9 @@ import {
 import { CustomFieldsEditor } from './custom-fields-editor';
 import { GameSection, teamPatch } from './game-section';
 import { RegistrationsSection } from './registrations-section';
+import { ControlPanel } from './control-panel';
+import { NextStep } from './next-step';
+import { ResultsSection } from './results-section';
 import { StructureFlow } from './structure-flow';
 import { participantUnit, StructureSection } from './structure-section';
 
@@ -128,13 +131,15 @@ function Dashboard({ initial, games, justCreated }: DashboardProps) {
       ? 'Tournoi créé en brouillon : il n’est visible que par vous. Réglez-le, puis publiez-le.'
       : null,
   );
-  const [pending, setPending] = useState<'save' | 'publish' | null>(null);
+  const [pending, setPending] = useState<'save' | 'publish' | 'start' | null>(null);
+  const [confirmStart, setConfirmStart] = useState(false);
   /** Champ à atteindre dès que la section est affichée et que le formulaire n'est plus bloqué. */
   const focusTarget = useRef<string | null>(null);
   const [focusRequest, setFocusRequest] = useState(0);
 
   const { status } = tournament;
   const editable = status === 'DRAFT' || status === 'REGISTRATION';
+  const launched = status === 'IN_PROGRESS' || status === 'COMPLETED';
   const dirty = useMemo(() => snapshot(draft) !== saved, [draft, saved]);
   const missing = publicationIssues(draft);
 
@@ -272,7 +277,39 @@ function Dashboard({ initial, games, justCreated }: DashboardProps) {
     setPending(null);
   }
 
+  /** Irréversible : les inscriptions se ferment et l'arbre est tiré. Rien de non enregistré. */
+  async function handleStart() {
+    setNotice(null);
+    setPending('start');
+    try {
+      const result = await apiFetch<TournamentDetail>(`/tournaments/${tournament.id}/start`, {
+        method: 'POST',
+      });
+      setTournament(result);
+      setConfirmStart(false);
+      setAlert(null);
+      setSection('overview');
+      setNotice('Tournoi lancé : l’arbre est publié. Saisissez les résultats au fil des matchs.');
+    } catch (cause) {
+      setConfirmStart(false);
+      showApiError(cause);
+    }
+    setPending(null);
+  }
+
   const props: SectionProps = { draft, update, errors, games };
+  /** Statut à jour après un résultat (le dernier match termine le tournoi) ; échec sans gravité. */
+  const refresh = () =>
+    void apiFetch<TournamentDetail>(`/me/tournaments/${tournament.id}`).then(
+      setTournament,
+      () => undefined,
+    );
+
+  /** Page du tournoi, une fois publié ; un tournoi privé n'en a pas. */
+  const publicLink =
+    status !== 'DRAFT' && tournament.visibility !== 'PRIVATE'
+      ? `/tournois/voir/${tournament.slug}`
+      : null;
 
   return (
     <>
@@ -283,32 +320,55 @@ function Dashboard({ initial, games, justCreated }: DashboardProps) {
             {STATUS_LABELS[status]}
           </span>
         </div>
-        {status === 'DRAFT' && (
-          <button
-            type="button"
-            className={formStyles.submit}
-            disabled={pending !== null || missing.length > 0}
-            onClick={() => void handlePublish()}
-          >
-            {pending === 'publish' ? 'Publication…' : 'Publier'}
-          </button>
-        )}
+        <div className={styles.headerActions}>
+          {publicLink && (
+            <Link href={publicLink} className={styles.publicLink}>
+              Voir la page publique
+            </Link>
+          )}
+          {status === 'DRAFT' && (
+            <button
+              type="button"
+              className={formStyles.submit}
+              disabled={pending !== null || missing.length > 0}
+              onClick={() => void handlePublish()}
+            >
+              {pending === 'publish' ? 'Publication…' : 'Publier'}
+            </button>
+          )}
+          {status === 'REGISTRATION' && !confirmStart && (
+            <button
+              type="button"
+              className={formStyles.submit}
+              disabled={pending !== null || dirty}
+              aria-describedby={dirty ? 'lancement-aide' : undefined}
+              onClick={() => setConfirmStart(true)}
+            >
+              Lancer le tournoi
+            </button>
+          )}
+        </div>
       </div>
+      {status === 'REGISTRATION' && dirty && !confirmStart && (
+        <p id="lancement-aide" className={formStyles.hint}>
+          Enregistrez vos modifications avant de lancer le tournoi.
+        </p>
+      )}
+      {confirmStart && (
+        <StartConfirmation
+          pending={pending === 'start'}
+          onConfirm={() => void handleStart()}
+          onCancel={() => setConfirmStart(false)}
+        />
+      )}
 
-      <div role="alert">
-        {!editable && (
-          <div className={formStyles.alert}>
-            <p>Ce tournoi est {STATUS_LABELS[status].toLowerCase()} : il ne se modifie plus.</p>
-          </div>
-        )}
-        {alert && <div className={formStyles.alert}>{alert}</div>}
-      </div>
+      <div role="alert">{alert && <div className={formStyles.alert}>{alert}</div>}</div>
       <div role="status">{notice && <div className={formStyles.success}>{notice}</div>}</div>
 
       <div className={styles.layout}>
         <nav aria-label="Réglages du tournoi" className={styles.nav}>
           <ul>
-            {SECTIONS.map(([id, label]) => {
+            {SECTIONS.filter(([id]) => id !== 'results' || launched).map(([id, label]) => {
               const count = errorCounts[id];
               return (
                 <li key={id}>
@@ -332,62 +392,137 @@ function Dashboard({ initial, games, justCreated }: DashboardProps) {
           </ul>
         </nav>
 
-        <form
-          className={styles.content}
-          aria-label={SECTIONS.find(([id]) => id === section)?.[1]}
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void handleSave();
-          }}
-        >
-          <fieldset className={formStyles.sections} disabled={!editable || pending !== null}>
-            {section === 'overview' && (
-              <Overview
-                draft={draft}
-                games={games}
-                missing={status === 'DRAFT' ? missing : null}
-                publicLink={
-                  status !== 'DRAFT' && tournament.visibility !== 'PRIVATE'
-                    ? `${window.location.origin}/tournois/voir/${tournament.slug}`
-                    : null
-                }
-                goTo={goTo}
-              />
-            )}
-            {section === 'general' && <GeneralSection {...props} />}
-            {section === 'game' && <GameSection {...props} />}
-            {section === 'participants' && <ParticipantsSection {...props} />}
-            {section === 'registrations' && (
-              <RegistrationsSection
+        {section === 'overview' || section === 'results' ? (
+          // Hors du formulaire : ses champs sont désactivés une fois le tournoi lancé.
+          <div className={styles.content}>
+            {section === 'results' ? (
+              <ResultsSection
                 tournamentId={tournament.id}
-                maxParticipants={draft.maxParticipants}
-                checkInOpensAt={draft.checkInOpensAt}
-                manualSeeding={draft.stages[0]?.settings.seeding === 'MANUAL'}
+                format={tournament.stages[0]?.format ?? 'SINGLE_ELIMINATION'}
+                onResult={refresh}
               />
+            ) : (
+              <>
+                {launched && (
+                  <ControlPanel
+                    tournament={tournament}
+                    onShowResults={() => goTo('results')}
+                    onResult={refresh}
+                  />
+                )}
+                {status === 'REGISTRATION' && (
+                  <NextStep
+                    tournamentId={tournament.id}
+                    canStart={!dirty && pending === null}
+                    onStart={() => setConfirmStart(true)}
+                    onReview={() => goTo('registrations')}
+                  />
+                )}
+                <Overview
+                  draft={draft}
+                  games={games}
+                  missing={status === 'DRAFT' ? missing : null}
+                  publicLink={publicLink && `${window.location.origin}${publicLink}`}
+                  goTo={goTo}
+                />
+              </>
             )}
-            {section === 'structure' && (
-              <StructureSection {...props} clearErrors={() => setErrors({})} />
-            )}
-          </fieldset>
-
-          {editable && (
-            <div className={styles.saveBar}>
-              <p className={formStyles.hint}>
-                {dirty ? 'Modifications non enregistrées.' : 'Tout est enregistré.'}
+          </div>
+        ) : (
+          <form
+            className={styles.content}
+            aria-label={SECTIONS.find(([id]) => id === section)?.[1]}
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleSave();
+            }}
+          >
+            {!editable && (
+              <p className={styles.readOnly}>
+                Tournoi {STATUS_LABELS[status].toLowerCase()} : ses réglages restent consultables
+                mais ne se modifient plus.
               </p>
-              <button
-                type="submit"
-                className={formStyles.submit}
-                disabled={pending !== null || !dirty}
-              >
-                {pending === 'save' ? 'Enregistrement…' : 'Enregistrer'}
-              </button>
-            </div>
-          )}
-        </form>
+            )}
+            <fieldset className={formStyles.sections} disabled={!editable || pending !== null}>
+              {section === 'general' && <GeneralSection {...props} />}
+              {section === 'game' && <GameSection {...props} />}
+              {section === 'participants' && <ParticipantsSection {...props} />}
+              {section === 'registrations' && (
+                <RegistrationsSection
+                  tournamentId={tournament.id}
+                  maxParticipants={draft.maxParticipants}
+                  checkInOpensAt={draft.checkInOpensAt}
+                  manualSeeding={draft.stages[0]?.settings.seeding === 'MANUAL'}
+                />
+              )}
+              {section === 'structure' && (
+                <StructureSection {...props} clearErrors={() => setErrors({})} />
+              )}
+            </fieldset>
+
+            {editable && (
+              <div className={styles.saveBar}>
+                <p className={formStyles.hint}>
+                  {dirty ? 'Modifications non enregistrées.' : 'Tout est enregistré.'}
+                </p>
+                <button
+                  type="submit"
+                  className={formStyles.submit}
+                  disabled={pending !== null || !dirty}
+                >
+                  {pending === 'save' ? 'Enregistrement…' : 'Enregistrer'}
+                </button>
+              </div>
+            )}
+          </form>
+        )}
       </div>
     </>
+  );
+}
+
+/** Confirmation du lancement : il ferme les inscriptions et tire l'arbre, sans retour. */
+function StartConfirmation({
+  pending,
+  onConfirm,
+  onCancel,
+}: {
+  pending: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const confirm = useRef<HTMLButtonElement>(null);
+  useEffect(() => confirm.current?.focus(), []);
+
+  return (
+    <section className={styles.panel} aria-labelledby="lancement-titre">
+      <h2 id="lancement-titre">Lancer le tournoi ?</h2>
+      <p>
+        Les inscriptions se ferment et l’arbre de la première phase est généré avec les participants
+        confirmés. Les inscriptions en attente ou sur liste d’attente ne seront pas prises. Ce n’est
+        pas réversible.
+      </p>
+      <div className={styles.stageButtons}>
+        <button
+          ref={confirm}
+          type="button"
+          className={formStyles.submit}
+          disabled={pending}
+          onClick={onConfirm}
+        >
+          {pending ? 'Lancement…' : 'Lancer maintenant'}
+        </button>
+        <button
+          type="button"
+          className={formStyles.secondary}
+          disabled={pending}
+          onClick={onCancel}
+        >
+          Annuler
+        </button>
+      </div>
+    </section>
   );
 }
 

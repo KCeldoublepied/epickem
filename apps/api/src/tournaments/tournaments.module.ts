@@ -9,6 +9,6 @@ import { TournamentsService } from './tournaments.service';
 @Module({
   controllers: [TournamentsController, MyTournamentsController, RegistrationsController],
   providers: [TournamentsService, RegistrationsService, TournamentViewService],
-  exports: [TournamentsService],
+  exports: [TournamentsService, TournamentViewService],
 })
 export class TournamentsModule {}

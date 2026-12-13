@@ -411,12 +411,143 @@
   }
 }
 
+/* --- Matchs et résultats (#17) ---------------------------------------------------------- */
+
+.panel h3 {
+  margin: 8px 0 0;
+  font-size: 1rem;
+}
+
+.round {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.resultForm {
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.resultForm legend {
+  padding: 0;
+  margin-bottom: 2px;
+  font-weight: 600;
+}
+
+/* Un groupe de scores par vainqueur possible, côte à côte quand la place le permet. */
+.outcomes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+}
+
+.outcomeGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.entry .outcomeTitle {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--epk-text);
+  overflow-wrap: anywhere;
+}
+
+.outcome {
+  min-width: 64px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--epk-border);
+  background: transparent;
+  color: var(--epk-text);
+  font: inherit;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.outcome:hover {
+  border-color: var(--epk-primary);
+  background: var(--epk-surface-raised);
+}
+
+/* Score enregistré, dans une correction : marqué par la couleur et par aria-pressed. */
+.outcome[aria-pressed='true'] {
+  background: var(--epk-primary);
+  border-color: var(--epk-primary);
+  color: var(--epk-on-primary);
+}
+
+/* Barre d'avancement décorative : le nombre de matchs est écrit juste au-dessus. */
+.progress {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--epk-accent);
+}
+
+.matchContext {
+  flex: 1 1 100%;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--epk-text-muted);
+}
+
+.readOnly {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--epk-divider);
+  background: var(--epk-surface);
+  color: var(--epk-text-muted);
+}
+
+.publicLink {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 8px;
+  border: 1px solid var(--epk-border);
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--epk-text);
+}
+
+.publicLink:hover {
+  background: var(--epk-surface);
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+/* La zone d'erreur reste dans la page (role="alert"), sans prendre de place quand elle est vide. */
+.resultForm p:empty {
+  display: none;
+}
+
 @media (max-width: 720px) {
   .panel {
     padding: 16px;
   }
 
-  .customField {
+  .customField,
+  .outcomes {
     grid-template-columns: minmax(0, 1fr);
   }
 }

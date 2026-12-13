@@ -1,33 +1,96 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import type { TournamentSummary } from '@epickem/shared';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type Leaderboard,
+  LIVE_EVENTS,
+  type PublicStage,
+  scheduleAnnouncements,
+  type TournamentSchedule,
+  type TournamentSummary,
+  type UserProfile,
+} from '@epickem/shared';
 
 import { ApiRequestError, apiFetch, NETWORK_ERROR } from '../../../api-client';
+import { useLive } from '../../../live';
+import { LiveBar, useAnnouncer } from '../../../live-bar';
+import { useApi } from '../../../use-api';
 import { RegistrationAction, useRegistrationContext } from '../../registration-action';
 import { TournamentCard } from '../../tournament-card';
 import styles from '../../tournois.module.css';
-import { TournamentView } from './tournament-view';
+import { TournamentOverview } from './overview';
+import { type TabId, TournamentView } from './tournament-view';
 
 export function PublicTournament({ slug }: { slug: string }) {
+  const base = `/tournaments/${encodeURIComponent(slug)}`;
   const [tournament, setTournament] = useState<TournamentSummary | null>(null);
   const [alert, setAlert] = useState<string | null>(null);
-  // Incrémenté après une mise à jour : le déroulé recharge alors ses données.
+  // Incrémentés après une mise à jour : le déroulé, puis le classement, rechargent leurs données.
   const [version, setVersion] = useState(0);
+  const [leaderboardVersion, setLeaderboardVersion] = useState(0);
+  const [tab, setTab] = useState<TabId>('arbre');
   const { context, reload } = useRegistrationContext();
+  const announcer = useAnnouncer();
 
-  const load = useCallback(
-    () =>
-      apiFetch<TournamentSummary>(`/tournaments/${encodeURIComponent(slug)}`).then(setTournament),
-    [slug],
-  );
+  // Sans connexion, /me répond 401 : `data` reste vide.
+  const account = useApi<UserProfile>('/me', 0).data;
+  const stages = useApi<PublicStage[]>(`${base}/stages`, version);
+  const schedule = useApi<TournamentSchedule>(`${base}/schedule`, version);
+  const myRank = useApi<Leaderboard>(
+    account ? `${base}/leaderboard?limit=1` : null,
+    leaderboardVersion,
+  ).data;
+
+  const load = useCallback(() => apiFetch<TournamentSummary>(base).then(setTournament), [base]);
 
   useEffect(() => {
     load().catch((cause: unknown) =>
       setAlert(cause instanceof ApiRequestError ? cause.message : NETWORK_ERROR),
     );
   }, [load]);
+
+  // Dernier planning connu : les annonces disent ce qui a changé depuis.
+  const knownSchedule = useRef<TournamentSchedule | null>(null);
+  const { announce } = announcer;
+  useEffect(() => {
+    if (!schedule.data) return;
+    announce(scheduleAnnouncements(knownSchedule.current, schedule.data));
+    knownSchedule.current = schedule.data;
+  }, [schedule.data, announce]);
+
+  // Fin du tournoi vécue en direct : elle s'annonce, le podium apparaît dans le résumé.
+  const knownStatus = useRef<string | null>(null);
+  useEffect(() => {
+    if (!tournament) return;
+    if (knownStatus.current === 'IN_PROGRESS' && tournament.status === 'COMPLETED') {
+      announce(['Le tournoi est terminé : le podium est affiché en haut de la page.'], {
+        last: true,
+      });
+    }
+    knownStatus.current = tournament.status;
+  }, [tournament, announce]);
+
+  const status = useLive(LIVE_EVENTS.watchTournament, slug, (signal) => {
+    if (signal !== 'bracket') setLeaderboardVersion((value) => value + 1);
+    if (signal === 'leaderboard') return;
+    setVersion((value) => value + 1);
+    // Échec ignoré : l'affichage garde ses données, le prochain signal réessaiera.
+    load().catch(() => undefined);
+  });
+
+  // Onglet ouvert depuis le résumé : le focus le suit, comme s'il avait été choisi au clavier.
+  const focusTab = useRef(false);
+  useEffect(() => {
+    if (!focusTab.current) return;
+    focusTab.current = false;
+    document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+  }, [tab]);
+
+  function showLeaderboard() {
+    focusTab.current = true;
+    setTab('pronostiqueurs');
+  }
 
   if (alert) {
     return (
@@ -69,7 +132,26 @@ export function PublicTournament({ slug }: { slug: string }) {
           )
         }
       />
-      <TournamentView slug={slug} version={version} />
+      <TournamentOverview
+        tournament={tournament}
+        stages={stages.data}
+        schedule={schedule.data}
+        account={account}
+        myRank={myRank}
+        onShowLeaderboard={showLeaderboard}
+        version={version}
+      />
+      <LiveBar status={status} announcer={announcer} />
+      <TournamentView
+        slug={slug}
+        version={version}
+        leaderboardVersion={leaderboardVersion}
+        announce={announce}
+        stages={stages}
+        schedule={schedule}
+        tab={tab}
+        onTabChange={setTab}
+      />
     </>
   );
 }
