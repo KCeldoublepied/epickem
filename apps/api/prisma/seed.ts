@@ -1,13 +1,13 @@
-// Données de départ pour développer : les jeux et leurs statistiques suivies.
+// Données de départ : les jeux et leurs statistiques suivies, puis les données de démo (#54).
 // Lancer : pnpm --filter @epickem/api db:seed — le script peut être relancé sans créer de doublons.
-// Les données de démonstration (joueurs, tournois…) relèvent du simulateur (#54).
 
 import path from 'node:path';
 import { config as loadEnv } from 'dotenv';
-import { PrismaPg } from '@prisma/adapter-pg';
 import { GAME_CATALOG } from '@epickem/shared';
 import { validateEnv } from '../src/config/env';
-import { type Prisma, PrismaClient, StatScope, StatType } from '../src/generated/prisma/client';
+import { type Prisma, StatScope, StatType } from '../src/generated/prisma/client';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { seedDemo } from './demo';
 
 loadEnv({ path: path.resolve(__dirname, '../../../.env'), quiet: true });
 
@@ -105,9 +105,8 @@ const RETIRED_GAMES = ['valorant', 'street-fighter-6'];
 
 async function main(): Promise<void> {
   const env = validateEnv(process.env);
-  const prisma = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: env.DATABASE_URL }),
-  });
+  // Le client de l'API : les données de démo passent par ses services.
+  const prisma = new PrismaService(env);
 
   try {
     await prisma.game.deleteMany({
@@ -129,6 +128,8 @@ async function main(): Promise<void> {
       }
       console.warn(`Jeu « ${game.name} » : ${stats.length} statistique(s)`);
     }
+    await seedDemo(prisma);
+    console.warn('Données de démo chargées');
   } finally {
     await prisma.$disconnect();
   }

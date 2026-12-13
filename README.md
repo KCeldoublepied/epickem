@@ -64,8 +64,13 @@ Base de données (PostgreSQL lancé avec `docker compose up -d postgres redis`) 
 
 ```bash
 pnpm --filter @epickem/api db:migrate   # applique les migrations
-pnpm --filter @epickem/api db:seed      # ajoute les données de départ (jeux et statistiques)
+pnpm --filter @epickem/api db:seed      # ajoute les jeux, puis les données de démo
 ```
+
+Données de démo (#54, `apps/api/prisma/demo.ts`), toutes inventées : une ronde suisse terminée,
+une double élimination en cours, une FFA aux inscriptions, deux tournois start.gg importés, et
+douze pronostiqueurs (`demo_…`) aux pronostics et Pick'em résolus. Le déploiement les charge aussi
+en ligne ; un tournoi de démo déjà présent n'est pas modifié.
 
 Les décisions d'architecture sont documentées dans [`docs/adr/`](docs/adr/README.md).
 L'identité visuelle (logo, couleurs, typographie) est décrite dans la [charte graphique](docs/identite/charte-graphique.md).
