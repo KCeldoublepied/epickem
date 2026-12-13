@@ -27,7 +27,7 @@ Ce dossier rassemble les décisions d'architecture du projet Epickem. Chaque ADR
 | [0011](0011-accessibilite-outillage.md)            | Accessibilité : composants et outillage                       | Acceptée |
 | [0012](0012-strategie-de-tests.md)                 | Stratégie de tests                                            | Acceptée |
 | [0013](0013-ci-cd-github-actions.md)               | CI/CD avec GitHub Actions                                     | Acceptée |
-| [0014](0014-hebergement-gratuit.md)                | Hébergement gratuit de la plateforme de démonstration         | Proposée |
+| [0014](0014-hebergement-gratuit.md)                | Hébergement gratuit de la plateforme de démonstration         | Acceptée |
 | [0015](0015-simulateur-et-tests-de-charge.md)      | Simulateur en TypeScript et tests de charge avec k6           | Acceptée |
 | [0016](0016-documentation-vitepress.md)            | Documentation : VitePress, GitHub Pages et OpenAPI            | Acceptée |
 
