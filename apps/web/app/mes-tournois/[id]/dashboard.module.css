@@ -504,6 +504,27 @@
   color: var(--epk-text-muted);
 }
 
+/* Journal d'audit (#26) : une ligne par action, la date et l'auteur en dessous. */
+.auditEntry {
+  padding: 10px 14px;
+  border: 1px solid var(--epk-divider);
+  border-radius: 10px;
+  background: var(--epk-background);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.auditEntry p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.auditMeta {
+  font-size: 0.8125rem;
+  color: var(--epk-text-muted);
+}
+
 .readOnly {
   margin: 0 0 16px;
   padding: 12px 16px;

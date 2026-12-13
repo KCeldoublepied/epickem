@@ -282,6 +282,16 @@ describe('inscriptions', () => {
       const seen = (mine.body as MyRegistration[]).find((item) => item.tournamentId === id);
       expect(seen).toMatchObject({ status: 'WAITLISTED', waitlistPosition: 1 });
       expect(await participants(id)).toBe(2);
+      // Le journal dit ce qui s'est vraiment passé : acceptée, mais en liste d'attente (#26).
+      const decisions = await prisma.auditLog.findMany({
+        where: { tournamentId: id, action: 'registration.reviewed' },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(decisions.map((row) => (row.after as { status: string }).status)).toEqual([
+        'ACCEPTED',
+        'ACCEPTED',
+        'WAITLISTED',
+      ]);
     });
   });
 
@@ -385,6 +395,12 @@ describe('inscriptions', () => {
       });
       expect(await participants(id)).toBe(2);
       await enter(id, captain).expect(409);
+
+      // Décision de l'organisateur : consignée avec les noms (#26).
+      const audit = await prisma.auditLog.findFirstOrThrow({
+        where: { tournamentId: id, action: 'checkin.closed' },
+      });
+      expect(audit.after).toEqual({ removed: [`chef_${run}`], promoted: [`joueur_${run}`] });
     });
 
     it('ne se clôt pas sans plage ouverte', async () => {

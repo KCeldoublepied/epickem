@@ -461,18 +461,19 @@ Points gagnés par un spectateur. Les classements (tournoi, saison, général) s
 
 ### AuditLog — table `audit_logs`
 
-Journal des actions sensibles, en ajout seul (ADR-0009).
+Journal des actions sensibles, en ajout seul (ADR-0009, #26). Un déclencheur PostgreSQL refuse toute modification ou suppression ; seule la mise à vide de `actorId` ou `tournamentId` est permise, quand le compte ou le tournoi est supprimé. Les actions et la forme de leurs instantanés sont listées dans `@epickem/shared` (`AUDIT_ACTIONS`, `AuditSnapshots`) ; l'API les écrit avec `recordAudit`, dans la transaction de l'action.
 
-| Champ        | Type       | Contraintes                   | Description                                    |
-| ------------ | ---------- | ----------------------------- | ---------------------------------------------- |
-| `id`         | `String`   | clé primaire, défaut `uuid()` | Identifiant.                                   |
-| `actorId`    | `String`   | → `User`, facultatif          |                                                |
-| `action`     | `String`   |                               | ex. "match.score_corrected", "pickem.resolved" |
-| `entityType` | `String`   |                               |                                                |
-| `entityId`   | `String`   |                               |                                                |
-| `before`     | `Json`     | facultatif                    |                                                |
-| `after`      | `Json`     | facultatif                    |                                                |
-| `createdAt`  | `DateTime` | défaut `now()`                | Date de création.                              |
+| Champ          | Type       | Contraintes                   | Description                                           |
+| -------------- | ---------- | ----------------------------- | ----------------------------------------------------- |
+| `id`           | `String`   | clé primaire, défaut `uuid()` | Identifiant.                                          |
+| `actorId`      | `String`   | → `User`, facultatif          | Auteur ; vide si son compte a été supprimé.           |
+| `tournamentId` | `String`   | → `Tournament`, facultatif    | Tournoi concerné : le journal de son organisateur.    |
+| `action`       | `String`   |                               | ex. "match.result_corrected", "registration.reviewed" |
+| `entityType`   | `String`   |                               | `tournament`, `match` ou `registration`               |
+| `entityId`     | `String`   |                               |                                                       |
+| `before`       | `Json`     | facultatif                    | Instantané lisible avant l'action (noms, scores)      |
+| `after`        | `Json`     | facultatif                    | Instantané lisible après l'action                     |
+| `createdAt`    | `DateTime` | défaut `now()`                | Date de création.                                     |
 
 ## Énumérations
 

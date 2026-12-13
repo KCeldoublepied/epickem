@@ -109,16 +109,20 @@ export const BRACKET_SIDE_LABELS: Record<BracketSide, string> = {
 /**
  * Nom d'un tour, d'après sa place dans son côté de l'arbre : `fromEnd` vaut 0 pour le dernier
  * tour, 1 pour l'avant-dernier… Les phases sans arbre (poules, suisse) ont des tours numérotés.
+ * Avec `position`, le match 2 du dernier tour d'une élimination simple est la petite finale :
+ * c'est là que le moteur la place.
  */
 export function roundLabel(
   format: StageFormat,
   side: BracketSide | null,
   round: number,
   fromEnd: number,
+  position?: number,
 ): string {
   if (format !== 'SINGLE_ELIMINATION' && format !== 'DOUBLE_ELIMINATION') {
     return format === 'SWISS' ? `Ronde ${round}` : `Tour ${round}`;
   }
+  if (format === 'SINGLE_ELIMINATION' && fromEnd === 0 && position === 2) return 'Petite finale';
   if (side === 'GRAND_FINAL') return round === 1 ? 'Grande finale' : 'Grande finale (revanche)';
   if (side === 'LOSERS') return fromEnd === 0 ? 'Finale perdants' : `Tour perdants ${round}`;
   if (side === 'WINNERS') {

@@ -1,6 +1,7 @@
 import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import {
+  type AuditEntry,
   type ListQuery,
   listQuerySchema,
   type Page,
@@ -38,5 +39,15 @@ export class MyTournamentsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<TournamentDetail> {
     return this.tournaments.findOrganizedBy(user.id, id);
+  }
+
+  /** Journal des actions sensibles du tournoi (#26), du plus récent au plus ancien. */
+  @Get(':id/audit')
+  audit(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query({ schema: listQuerySchema }) query: ListQuery,
+  ): Promise<Page<AuditEntry>> {
+    return this.tournaments.auditLog(user.id, id, query);
   }
 }

@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import {
   type ApiErrorIssue,
+  type AuditEntry,
   type CreateTournamentInput,
   type CustomField,
   type GameSettings,
@@ -24,6 +25,7 @@ import {
   type TournamentStatus,
   type TournamentSummary,
 } from '@epickem/shared';
+import { recordAudit } from '../audit/audit';
 import { isUniqueViolation } from '../auth/auth.service';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -275,12 +277,50 @@ export class TournamentsService {
     if (issues.length > 0) {
       throw new ConflictException({ message: 'Ce tournoi n’est pas prêt à être publié', issues });
     }
-    const row = await this.prisma.tournament.update({
-      where: { id: tournamentId },
-      data: { status: 'REGISTRATION' },
-      select: TOURNAMENT_SELECT,
+    const row = await this.prisma.$transaction(async (tx) => {
+      await recordAudit(tx, {
+        action: 'tournament.published',
+        actorId: userId,
+        tournamentId,
+        entityType: 'tournament',
+        entityId: tournamentId,
+        before: null,
+        after: null,
+      });
+      return tx.tournament.update({
+        where: { id: tournamentId },
+        data: { status: 'REGISTRATION' },
+        select: TOURNAMENT_SELECT,
+      });
     });
     return toTournamentDetail(row);
+  }
+
+  /** Journal d'audit du tournoi (#26), du plus récent au plus ancien, pour son organisateur. */
+  async auditLog(userId: string, tournamentId: string, { cursor, limit }: ListQuery) {
+    await this.assertOrganizer(userId, tournamentId);
+    const rows = await this.prisma.auditLog.findMany({
+      where: { tournamentId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      ...(cursor && { cursor: { id: cursor }, skip: 1 }),
+      select: {
+        id: true,
+        action: true,
+        before: true,
+        after: true,
+        createdAt: true,
+        actor: { select: { displayName: true } },
+      },
+    });
+    // Écrites par recordAudit, dont le type garantit la forme des instantanés.
+    const items = rows
+      .slice(0, limit)
+      .map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }) as AuditEntry);
+    return {
+      items,
+      nextCursor: rows.length > limit ? (items.at(-1)?.id ?? null) : null,
+    } satisfies Page<AuditEntry>;
   }
 
   private async insert(

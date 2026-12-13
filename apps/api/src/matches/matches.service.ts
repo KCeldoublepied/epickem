@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   type MatchResultInput,
+  roundLabel,
   STAGE_FORMAT_LABELS,
   stageInputSchema,
   type TournamentDetail,
@@ -12,6 +13,7 @@ import {
   type MatchRef,
   type SingleEliminationState,
 } from '@epickem/tournament-engine';
+import { recordAudit } from '../audit/audit';
 import type { Prisma } from '../generated/prisma/client';
 import { LiveGateway } from '../live/live.gateway';
 import { PrismaService } from '../prisma/prisma.service';
@@ -128,6 +130,15 @@ export class MatchesService {
       await saveBracket(tx, stage.id, bracket);
       await tx.stage.update({ where: { id: stage.id }, data: { status: 'IN_PROGRESS' } });
       await tx.tournament.update({ where: { id: tournamentId }, data: { status: 'IN_PROGRESS' } });
+      await recordAudit(tx, {
+        action: 'tournament.started',
+        actorId: userId,
+        tournamentId,
+        entityType: 'tournament',
+        entityId: tournamentId,
+        before: null,
+        after: { participants: entrants.length },
+      });
     });
     this.live.bracketUpdated(tournamentId);
     return this.tournaments.findOrganizedBy(userId, tournamentId);
@@ -154,13 +165,22 @@ export class MatchesService {
         where: { id: matchId, stage: { tournamentId } },
         select: {
           stageId: true,
+          round: true,
           position: true,
+          bracketSide: true,
           bestOf: true,
           status: true,
           winnerNextMatchId: true,
           loserNextMatchId: true,
+          stage: { select: { format: true } },
           participants: {
-            select: { id: true, participantId: true, isBye: true },
+            select: {
+              id: true,
+              participantId: true,
+              isBye: true,
+              score: true,
+              participant: { select: { displayName: true } },
+            },
             orderBy: { slot: 'asc' },
           },
         },
@@ -226,6 +246,46 @@ export class MatchesService {
         winnerId: winner.participantId as string,
         scores: { [first.participantId]: scores[0], [second.participantId]: scores[1] },
       });
+
+      const { _max } = await tx.match.aggregate({
+        where: { stageId: match.stageId, bracketSide: match.bracketSide },
+        _max: { round: true },
+      });
+      const result = (recorded: [number, number]) => ({
+        round: roundLabel(
+          match.stage.format,
+          match.bracketSide,
+          match.round,
+          (_max.round ?? match.round) - match.round,
+          match.position,
+        ),
+        players: [first.participant?.displayName ?? '', second.participant?.displayName ?? ''] as [
+          string,
+          string,
+        ],
+        scores: recorded,
+      });
+      const audit = {
+        actorId: userId,
+        tournamentId,
+        entityType: 'match',
+        entityId: matchId,
+      } as const;
+      if (match.status === 'COMPLETED' && first.score !== null && second.score !== null) {
+        await recordAudit(tx, {
+          ...audit,
+          action: 'match.result_corrected',
+          before: result([first.score, second.score]),
+          after: result(scores),
+        });
+      } else {
+        await recordAudit(tx, {
+          ...audit,
+          action: 'match.result_recorded',
+          before: null,
+          after: result(scores),
+        });
+      }
 
       // shortcut: une seule phase lancée à la fois ; enchaîner les phases relève de #31.
       const remaining = await tx.match.count({

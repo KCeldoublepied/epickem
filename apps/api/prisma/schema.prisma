@@ -208,6 +208,7 @@ model Tournament {
   registrations   Registration[]
   pickemQuestions PickemQuestion[]
   pointsEntries   PointsEntry[]
+  auditLogs       AuditLog[]
 
   @@index([gameId])
   @@index([seasonId])
@@ -627,19 +628,25 @@ model PointsEntry {
   @@map("points_entries")
 }
 
-/// Journal des actions sensibles, en ajout seul (ADR-0009).
+/// Journal des actions sensibles, en ajout seul (ADR-0009) : un déclencheur PostgreSQL refuse
+/// toute modification ou suppression, sauf la mise à vide d'un compte ou d'un tournoi supprimé.
 model AuditLog {
-  id         String   @id @default(uuid()) @db.Uuid
-  actorId    String?  @map("actor_id") @db.Uuid
-  action     String /// ex. "match.score_corrected", "pickem.resolved"
-  entityType String   @map("entity_type")
-  entityId   String   @map("entity_id")
-  before     Json?
-  after      Json?
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id           String   @id @default(uuid()) @db.Uuid
+  actorId      String?  @map("actor_id") @db.Uuid
+  /// Tournoi concerné, pour le journal de son organisateur.
+  tournamentId String?  @map("tournament_id") @db.Uuid
+  action       String /// ex. "match.result_corrected", "pickem.resolved"
+  entityType   String   @map("entity_type")
+  entityId     String   @map("entity_id")
+  /// Instantanés lisibles (noms, scores) : le journal reste juste même si les données changent.
+  before       Json?
+  after        Json?
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actor      User?       @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  tournament Tournament? @relation(fields: [tournamentId], references: [id], onDelete: SetNull)
 
   @@index([entityType, entityId])
+  @@index([tournamentId, createdAt])
   @@map("audit_logs")
 }

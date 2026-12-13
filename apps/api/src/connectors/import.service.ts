@@ -7,6 +7,7 @@ import type {
   TournamentConnector,
   TournamentSummary,
 } from '@epickem/shared';
+import { recordAudit } from '../audit/audit';
 import type { Prisma } from '../generated/prisma/client';
 import { LiveGateway } from '../live/live.gateway';
 import { PrismaService } from '../prisma/prisma.service';
@@ -39,10 +40,10 @@ export class ImportService {
   }
 
   /** Importe le tournoi de cette adresse, ou le met à jour s'il l'a déjà été. */
-  async importFromUrl(url: string): Promise<TournamentSummary> {
+  async importFromUrl(url: string, actorId: string): Promise<TournamentSummary> {
     for (const connector of this.connectors) {
       const ref = await connector.resolveUrl(url);
-      if (ref) return this.import(connector, ref);
+      if (ref) return this.import(connector, ref, actorId);
     }
     throw invalidData([
       {
@@ -56,6 +57,7 @@ export class ImportService {
   private async import(
     connector: TournamentConnector,
     ref: ExternalTournamentRef,
+    actorId: string,
   ): Promise<TournamentSummary> {
     let data: NormalizedTournament;
     try {
@@ -72,10 +74,23 @@ export class ImportService {
       throw error;
     }
     // Tout ou rien : un import interrompu ne laisse pas un tournoi à moitié écrit.
-    const slug = await this.prisma.$transaction((tx) => save(tx, data), {
-      maxWait: 10_000,
-      timeout: 120_000,
-    });
+    const slug = await this.prisma.$transaction(
+      async (tx) => {
+        const { id, slug } = await save(tx, data);
+        // Une synchronisation peut corriger des scores : elle laisse une trace (#26).
+        await recordAudit(tx, {
+          action: 'tournament.synced',
+          actorId,
+          tournamentId: id,
+          entityType: 'tournament',
+          entityId: id,
+          before: null,
+          after: { source: data.url },
+        });
+        return slug;
+      },
+      { maxWait: 10_000, timeout: 120_000 },
+    );
     const tournament = await this.tournaments.findBySlug(slug);
     // Après la transaction : les spectateurs rechargent des données déjà écrites.
     this.live.bracketUpdated(tournament.id);
@@ -87,7 +102,10 @@ export class ImportService {
  * Écrit le tournoi normalisé. Chaque ligne est retrouvée par son identifiant chez la source :
  * relancer un import met à jour le même tournoi, sans doublon.
  */
-async function save(tx: Prisma.TransactionClient, data: NormalizedTournament): Promise<string> {
+async function save(
+  tx: Prisma.TransactionClient,
+  data: NormalizedTournament,
+): Promise<{ id: string; slug: string }> {
   const synced = {
     url: data.url,
     syncStatus: 'OK',
@@ -250,5 +268,5 @@ async function save(tx: Prisma.TransactionClient, data: NormalizedTournament): P
     await tx.matchParticipant.createMany({ data: slots.slice(i, i + INSERT_BATCH) });
   }
 
-  return slug;
+  return { id: tournamentId, slug };
 }

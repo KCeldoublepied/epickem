@@ -573,6 +573,12 @@ describe('tournois', () => {
       await http().post(`/tournaments/${id}/publish`).expect(401);
       await publish(id).expect(200);
       await publish(id).expect(409);
+      // Une seule publication, une seule entrée au journal (#26).
+      expect(
+        await prisma.auditLog.count({
+          where: { tournamentId: id, action: 'tournament.published' },
+        }),
+      ).toBe(1);
     });
 
     it('répond 404 pour un tournoi inconnu et 400 pour un identifiant mal formé', async () => {

@@ -14,6 +14,7 @@ export const APP_NAME = 'Epickem';
 /** Accroche, à utiliser sous le logo ou dans les métadonnées. */
 export const APP_TAGLINE = 'Pronostics. Tournois. Communauté.';
 
+export * from './audit';
 export * from './auth';
 export * from './bracket';
 export * from './brand';
