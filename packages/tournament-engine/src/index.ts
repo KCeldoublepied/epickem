@@ -11,6 +11,7 @@ import { eliminationRoundName, type StageInput } from '@epickem/shared';
 import { bracketSize, byeCount } from './placement';
 import { bestOfForRound } from './single-elimination';
 
+export * from './double-elimination';
 export * from './placement';
 export * from './seeding';
 export * from './single-elimination';

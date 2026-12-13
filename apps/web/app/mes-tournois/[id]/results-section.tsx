@@ -78,32 +78,42 @@ function Rounds({
     () => new Map(participants.map((participant) => [participant.id, participant])),
     [participants],
   );
-  const sections = useMemo(() => bracketSections(format, matches), [format, matches]);
-
-  return sections.flatMap((section) =>
-    section.rounds.map((round) => (
-      <div key={`${section.key}-${round.key}`} className={styles.round}>
-        <h3>{round.label}</h3>
-        <ul className={styles.entries}>
-          {round.matches.map((match) => (
-            <li key={match.id} className={styles.entry}>
-              <MatchResult
-                tournamentId={tournamentId}
-                match={match}
-                participants={byId}
-                onSaved={onSaved}
-              />
-            </li>
-          ))}
-        </ul>
-      </div>
-    )),
+  // Dans l'ordre où ils se jouent : en double élimination, la grande finale après le tableau
+  // perdant (l'arbre graphique, lui, la place au bout du tableau gagnant).
+  const rounds = useMemo(
+    () =>
+      bracketSections(format, matches)
+        .flatMap((section) => section.rounds.map((round) => ({ section, round })))
+        .sort(
+          (a, b) =>
+            Number(a.round.key.startsWith('GRAND_FINAL')) -
+            Number(b.round.key.startsWith('GRAND_FINAL')),
+        ),
+    [format, matches],
   );
+
+  return rounds.map(({ section, round }) => (
+    <div key={`${section.key}-${round.key}`} className={styles.round}>
+      <h3>{round.label}</h3>
+      <ul className={styles.entries}>
+        {round.matches.map((match) => (
+          <li key={match.id} className={styles.entry}>
+            <MatchResult
+              tournamentId={tournamentId}
+              match={match}
+              participants={byId}
+              onSaved={onSaved}
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
+  ));
 }
 
 /** Match à saisir : ses deux adversaires sont connus et il n'est pas encore joué. */
 export const isReady = (match: PublicMatch) =>
-  match.status !== 'COMPLETED' && match.slots.every((slot) => slot.participantId !== null);
+  match.status === 'SCHEDULED' && match.slots.every((slot) => slot.participantId !== null);
 
 export function MatchResult({
   tournamentId,
@@ -130,6 +140,10 @@ export function MatchResult({
   const names = [slotName(a, participants), slotName(b, participants)] as const;
   const needed = winsNeeded(match.bestOf);
 
+  if (match.status === 'CANCELLED') {
+    return <p>Revanche non nécessaire : le vainqueur du tableau gagnant a remporté la finale.</p>;
+  }
+  if (a?.isBye && b?.isBye) return <p>Pas de match : aucun qualifié n’arrive ici.</p>;
   if (a?.isBye || b?.isBye) {
     return <p>{a?.isBye ? names[1] : names[0]} : qualifié d’office (exempt).</p>;
   }

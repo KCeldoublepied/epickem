@@ -49,8 +49,9 @@ L'import start.gg et la saisie des résultats le font déjà.
 | `GET /me/tournaments/:id/stages/:order/matches` | matchs d'une phase pour l'organisateur, même d'un tournoi privé         |
 
 - Réservé à l'organisateur ; le tournoi est verrouillé pendant chaque écriture.
-- Lancement : élimination simple seulement (moteur, #16), avec les participants confirmés. Les exempts sont qualifiés d'office (match terminé, absent des « derniers résultats »).
-- Résultat : le vainqueur atteint la majorité du format (2 en BO3). Il passe au match suivant ; le perdant d'une demi-finale va en petite finale. Le dernier match joué termine la phase et le tournoi.
+- Lancement : élimination simple (#16) ou double (#27), avec les participants confirmés. Les exempts sont qualifiés d'office (match terminé, absent des « derniers résultats »), y compris dans le tableau perdant.
+- Résultat : le vainqueur atteint la majorité du format (2 en BO3). Il passe au match suivant, à la place enregistrée sur le match (`winnerNextSlot`, `loserNextSlot`) ; le perdant va en petite finale ou dans le tableau perdant. Face à un exempt, un participant passe d'office (`place`). Le dernier match joué termine la phase et le tournoi.
+- Grande finale (double élimination) : si le finaliste du tableau perdant la gagne, la revanche se joue ; sinon elle est annulée (`CANCELLED`) et ne compte pas dans l'avancement.
 - Correction : possible tant que le match suivant n'est pas joué ; au-delà, c'est le recalcul en cascade (#40).
 - **Pronostics** : le statut de ceux du match (`CORRECT`, `PARTIAL`, `WRONG`) est réévalué à chaque saisie, dans la même transaction (`resolvePredictions`, `apps/api/src/matches/matches.service.ts`). **Le barème (#19)** y ajoute le calcul des points (`pointsAwarded`, `PointsEntry`) puis appelle `leaderboardUpdated`.
 

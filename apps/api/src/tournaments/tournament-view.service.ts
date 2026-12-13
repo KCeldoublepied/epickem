@@ -86,7 +86,11 @@ export class TournamentViewService {
     return stages.map(({ _count, ...stage }) => ({
       ...stage,
       matchCount: _count.matches,
-      progress: { played: count(stage.id, 'COMPLETED'), total: count(stage.id) },
+      // Une revanche de grande finale inutile (annulée) n'est pas un match à jouer.
+      progress: {
+        played: count(stage.id, 'COMPLETED'),
+        total: count(stage.id) - count(stage.id, 'CANCELLED'),
+      },
       groups: groups
         .filter((group) => group.stageId === stage.id)
         .map((group) => group.groupLabel as string)

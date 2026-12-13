@@ -9,9 +9,10 @@ import {
   winsNeeded,
 } from '@epickem/shared';
 import {
+  type BracketMatch,
+  generateDoubleElimination,
   generateSingleElimination,
   type MatchRef,
-  type SingleEliminationState,
 } from '@epickem/tournament-engine';
 import { recordAudit } from '../audit/audit';
 import type { Prisma } from '../generated/prisma/client';
@@ -35,34 +36,87 @@ async function lockStatus(tx: Prisma.TransactionClient, tournamentId: string): P
 const slotFrom = (position: number) => (position % 2 === 1 ? 1 : 2);
 
 /**
- * Écrit l'arbre généré par le moteur. Les tours sont créés du dernier au premier : un match
- * désigne le suivant, qui doit donc déjà exister.
+ * Met un participant (ou un exempt, `null`) à sa place dans un match, puis règle ce match s'il
+ * est joué d'office : face à un exempt, le participant passe au suivant, et ainsi de suite. En
+ * double élimination, un perdant peut ainsi traverser un tour du tableau perdant sans jouer.
+ */
+async function place(
+  tx: Prisma.TransactionClient,
+  matchId: string | null,
+  slot: number,
+  participantId: string | null,
+): Promise<void> {
+  if (!matchId) return;
+  await tx.matchParticipant.updateMany({
+    where: { matchId, slot },
+    data: { participantId, isBye: participantId === null, score: null, isWinner: null },
+  });
+  const match = await tx.match.findUniqueOrThrow({
+    where: { id: matchId },
+    select: {
+      status: true,
+      position: true,
+      winnerNextMatchId: true,
+      winnerNextSlot: true,
+      loserNextMatchId: true,
+      loserNextSlot: true,
+      participants: { select: { id: true, participantId: true, isBye: true } },
+    },
+  });
+  const [a, b] = match.participants;
+  if (match.status !== 'SCHEDULED' || !a || !b) return;
+  const lone = a.isBye && b.participantId ? b : b.isBye && a.participantId ? a : null;
+  if (!lone && !(a.isBye && b.isBye)) return;
+
+  await tx.match.update({ where: { id: matchId }, data: { status: 'COMPLETED' } });
+  if (lone) await tx.matchParticipant.update({ where: { id: lone.id }, data: { isWinner: true } });
+  await place(
+    tx,
+    match.winnerNextMatchId,
+    match.winnerNextSlot ?? slotFrom(match.position),
+    lone?.participantId ?? null,
+  );
+  await place(tx, match.loserNextMatchId, match.loserNextSlot ?? slotFrom(match.position), null);
+}
+
+/**
+ * Écrit l'arbre généré par le moteur, simple ou double élimination. Un match désigne ses
+ * suivants, qui doivent donc déjà exister : on crée par vagues, en commençant par la fin.
  */
 async function saveBracket(
   tx: Prisma.TransactionClient,
   stageId: string,
-  { matches, rounds }: SingleEliminationState,
+  matches: readonly BracketMatch[],
 ): Promise<void> {
-  const key = ({ round, position }: MatchRef) => `${round}.${position}`;
+  const key = ({ side, round, position }: MatchRef) => `${side ?? ''}.${round}.${position}`;
   const ids = new Map(matches.map((match) => [key(match), randomUUID()]));
   const idOf = (ref: MatchRef | null) => (ref ? (ids.get(key(ref)) ?? null) : null);
 
-  for (let round = rounds; round >= 1; round--) {
+  const created = new Set<string>();
+  for (let remaining = [...matches]; remaining.length > 0;) {
+    const ready = remaining.filter((match) =>
+      [match.winnerNext, match.loserNext].every((next) => !next || created.has(key(next))),
+    );
+    if (ready.length === 0) throw new Error('Arbre circulaire : un match se désigne lui-même');
     await tx.match.createMany({
-      data: matches
-        .filter((match) => match.round === round)
-        .map((match) => ({
-          id: idOf(match) as string,
-          stageId,
-          round: match.round,
-          position: match.position,
-          bestOf: match.bestOf,
-          // Face à un exempt, le vainqueur est connu d'office : le match est joué.
-          status: match.winnerId ? 'COMPLETED' : 'SCHEDULED',
-          winnerNextMatchId: idOf(match.winnerNext),
-          loserNextMatchId: idOf(match.loserNext),
-        })),
+      data: ready.map((match) => ({
+        id: idOf(match) as string,
+        stageId,
+        round: match.round,
+        position: match.position,
+        bracketSide: match.side ?? null,
+        bestOf: match.bestOf,
+        // Face à un exempt (ou entre deux exempts), l'issue est connue : le match est joué.
+        status:
+          match.winnerId || match.slots.every((slot) => slot.isBye) ? 'COMPLETED' : 'SCHEDULED',
+        winnerNextMatchId: idOf(match.winnerNext),
+        winnerNextSlot: match.winnerNext?.slot ?? null,
+        loserNextMatchId: idOf(match.loserNext),
+        loserNextSlot: match.loserNext?.slot ?? null,
+      })),
     });
+    for (const match of ready) created.add(key(match));
+    remaining = remaining.filter((match) => !created.has(key(match)));
   }
   await tx.matchParticipant.createMany({
     data: matches.flatMap((match) =>
@@ -102,10 +156,11 @@ export class MatchesService {
       });
       if (!stage) throw new ConflictException('Définissez d’abord la structure du tournoi');
       const parsed = stageInputSchema.safeParse(stage);
-      if (!parsed.success || parsed.data.format !== 'SINGLE_ELIMINATION') {
+      const phase = parsed.success ? parsed.data : null;
+      if (phase?.format !== 'SINGLE_ELIMINATION' && phase?.format !== 'DOUBLE_ELIMINATION') {
         throw new ConflictException(
           `Une phase « ${STAGE_FORMAT_LABELS[stage.format]} » ne se lance pas encore : ` +
-            'seule l’élimination simple est prête.',
+            'seules l’élimination simple et la double élimination sont prêtes.',
         );
       }
 
@@ -118,16 +173,19 @@ export class MatchesService {
       if (entrants.length < 2) {
         throw new ConflictException('Il faut au moins 2 participants pour lancer le tournoi');
       }
-      let bracket: SingleEliminationState;
+      let matches: BracketMatch[];
       try {
-        bracket = generateSingleElimination(entrants, parsed.data.settings);
+        matches =
+          phase.format === 'SINGLE_ELIMINATION'
+            ? generateSingleElimination(entrants, phase.settings).matches
+            : generateDoubleElimination(entrants, phase.settings).matches;
       } catch (error) {
         // Réglage que le moteur ne gère pas encore (qualifiés, placement…) : message prévu pour.
         if (error instanceof RangeError) throw new ConflictException(error.message);
         throw error;
       }
 
-      await saveBracket(tx, stage.id, bracket);
+      await saveBracket(tx, stage.id, matches);
       await tx.stage.update({ where: { id: stage.id }, data: { status: 'IN_PROGRESS' } });
       await tx.tournament.update({ where: { id: tournamentId }, data: { status: 'IN_PROGRESS' } });
       await recordAudit(tx, {
@@ -171,7 +229,9 @@ export class MatchesService {
           bestOf: true,
           status: true,
           winnerNextMatchId: true,
+          winnerNextSlot: true,
           loserNextMatchId: true,
+          loserNextSlot: true,
           stage: { select: { format: true } },
           participants: {
             select: {
@@ -186,6 +246,11 @@ export class MatchesService {
         },
       });
       if (!match) throw new NotFoundException('Match introuvable');
+      if (match.status === 'CANCELLED') {
+        throw new ConflictException(
+          'Ce match n’a pas lieu : la grande finale s’est jouée en un match',
+        );
+      }
 
       const [first, second] = match.participants;
       if (!first?.participantId || !second?.participantId) {
@@ -205,10 +270,20 @@ export class MatchesService {
         ]);
       }
 
-      const next = [match.winnerNextMatchId, match.loserNextMatchId].filter((id) => id !== null);
+      // Grande finale (double élimination) : sa revanche dépend d'elle sans lui être liée.
+      const isGrandFinal = match.bracketSide === 'GRAND_FINAL' && match.round === 1;
+      const reset = isGrandFinal
+        ? await tx.match.findFirst({
+            where: { stageId: match.stageId, bracketSide: 'GRAND_FINAL', round: 2 },
+            select: { id: true },
+          })
+        : null;
+      const next = [match.winnerNextMatchId, match.loserNextMatchId, reset?.id ?? null].filter(
+        (id) => id !== null,
+      );
       if (match.status === 'COMPLETED' && next.length > 0) {
         const played = await tx.match.count({
-          where: { id: { in: next }, status: { not: 'SCHEDULED' } },
+          where: { id: { in: next }, status: { notIn: ['SCHEDULED', 'CANCELLED'] } },
         });
         if (played > 0) {
           throw new ConflictException(
@@ -232,15 +307,43 @@ export class MatchesService {
         data: { status: 'COMPLETED', completedAt: new Date() },
       });
 
-      // Correction comprise : la place du match suivant prend le nouveau qualifié.
-      const advance = (nextMatchId: string | null, participantId: string | null) =>
-        nextMatchId &&
-        tx.matchParticipant.updateMany({
-          where: { matchId: nextMatchId, slot: slotFrom(match.position) },
-          data: { participantId, score: null, isWinner: null },
+      // Correction comprise : la place du match suivant prend le nouveau qualifié. Sans place
+      // enregistrée (tournoi ancien), la règle de l'élimination simple.
+      await place(
+        tx,
+        match.winnerNextMatchId,
+        match.winnerNextSlot ?? slotFrom(match.position),
+        winner.participantId,
+      );
+      await place(
+        tx,
+        match.loserNextMatchId,
+        match.loserNextSlot ?? slotFrom(match.position),
+        loser.participantId,
+      );
+
+      // Revanche de grande finale : seulement si le finaliste du tableau perdant (place 2)
+      // gagne. Recalculée à chaque saisie, correction comprise.
+      if (reset) {
+        const needed = winner === second;
+        await tx.match.update({
+          where: { id: reset.id },
+          data: { status: needed ? 'SCHEDULED' : 'CANCELLED' },
         });
-      await advance(match.winnerNextMatchId, winner.participantId);
-      await advance(match.loserNextMatchId, loser.participantId);
+        for (const [slot, participant] of [
+          [1, first],
+          [2, second],
+        ] as const) {
+          await tx.matchParticipant.updateMany({
+            where: { matchId: reset.id, slot },
+            data: {
+              participantId: needed ? participant.participantId : null,
+              score: null,
+              isWinner: null,
+            },
+          });
+        }
+      }
 
       await resolvePredictions(tx, matchId, {
         winnerId: winner.participantId as string,
@@ -289,7 +392,7 @@ export class MatchesService {
 
       // shortcut: une seule phase lancée à la fois ; enchaîner les phases relève de #31.
       const remaining = await tx.match.count({
-        where: { stageId: match.stageId, status: { not: 'COMPLETED' } },
+        where: { stageId: match.stageId, status: { notIn: ['COMPLETED', 'CANCELLED'] } },
       });
       if (remaining === 0) {
         await tx.stage.update({ where: { id: match.stageId }, data: { status: 'COMPLETED' } });
