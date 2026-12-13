@@ -1,4 +1,12 @@
-import type { ApiError, Page, TournamentSummary } from '@epickem/shared';
+import type {
+  ApiError,
+  Page,
+  PublicParticipant,
+  PublicStage,
+  StageMatches,
+  TournamentSchedule,
+  TournamentSummary,
+} from '@epickem/shared';
 
 import { API_URL } from '../config';
 
@@ -44,7 +52,29 @@ export function fetchTournaments(cursor?: string | null): Promise<Page<Tournamen
   return apiFetch(`/tournaments?${query.toString()}`);
 }
 
+const tournamentPath = (slug: string) => `/tournaments/${encodeURIComponent(slug)}`;
+
 /** Un tournoi publié, par son slug. */
 export function fetchTournament(slug: string): Promise<TournamentSummary> {
-  return apiFetch(`/tournaments/${encodeURIComponent(slug)}`);
+  return apiFetch(tournamentPath(slug));
+}
+
+/** Matchs en cours, à venir et derniers résultats d'un tournoi. */
+export function fetchSchedule(slug: string): Promise<TournamentSchedule> {
+  return apiFetch(`${tournamentPath(slug)}/schedule`);
+}
+
+/** Phases d'un tournoi (poules, arbre…), dans l'ordre. */
+export function fetchStages(slug: string): Promise<PublicStage[]> {
+  return apiFetch(`${tournamentPath(slug)}/stages`);
+}
+
+/** Matchs d'une phase, avec les participants qui y figurent. */
+export function fetchStageMatches(slug: string, order: number): Promise<StageMatches> {
+  return apiFetch(`${tournamentPath(slug)}/stages/${order}/matches`);
+}
+
+/** Participants d'un tournoi. */
+export function fetchParticipants(slug: string): Promise<PublicParticipant[]> {
+  return apiFetch(`${tournamentPath(slug)}/participants`);
 }

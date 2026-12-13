@@ -7,3 +7,9 @@
  * (voir docs/technique/mobile.md).
  */
 export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://10.0.2.2:4000';
+
+/**
+ * Intervalle de rafraîchissement d'un tournoi en cours. En attendant le temps réel (#21), l'app
+ * redemande le planning et l'arbre à intervalle régulier tant que l'écran est ouvert.
+ */
+export const LIVE_REFRESH_MS = 15_000;
