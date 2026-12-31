@@ -119,8 +119,13 @@ export function eliminationStandings(
     if (feeder) {
       finish(winner.participantId, distance(feeder), 0);
       finish(loser.participantId, distance(feeder), 1);
-    } else if (!byId.has(match.loserNextMatchId ?? '')) {
-      finish(loser.participantId, distance(match));
+    } else {
+      // Le perdant est éliminé s'il n'a pas de match suivant, ou si ce match est annulé : la
+      // revanche de grande finale, quand le vainqueur du tableau gagnant remporte la première.
+      const loserNext = byId.get(match.loserNextMatchId ?? '');
+      if (!loserNext || loserNext.status === 'CANCELLED') {
+        finish(loser.participantId, distance(match));
+      }
     }
   }
 

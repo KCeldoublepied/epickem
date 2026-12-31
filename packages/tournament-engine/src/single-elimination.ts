@@ -4,13 +4,12 @@
  * suivants se remplissent au fil des résultats (et dès la génération face à un exempt).
  */
 
+import { declareWinner, emptySlot, findMatch, slotOf, supportedSeeding } from './bracket';
 import { placeEntrants } from './placement';
 import { orderEntrants, type RandomSource } from './seeding';
 import type {
   BracketMatch,
-  BracketSlot,
   Entrant,
-  MatchRef,
   SingleEliminationSettings,
   SingleEliminationState,
 } from './types';
@@ -26,29 +25,6 @@ export function bestOfForRound(
 ): number {
   return settings.roundBestOf[String(matchCount)] ?? settings.bestOf;
 }
-
-function findMatch(matches: readonly BracketMatch[], { round, position }: MatchRef): BracketMatch {
-  const match = matches.find((m) => m.round === round && m.position === position);
-  if (!match) throw new RangeError(`Match introuvable : tour ${round}, position ${position}.`);
-  return match;
-}
-
-/** Inscrit le vainqueur d'un match et le place dans le match suivant. */
-function declareWinner(
-  matches: readonly BracketMatch[],
-  match: BracketMatch,
-  winnerId: string,
-): void {
-  match.winnerId = winnerId;
-  if (match.winnerNext) {
-    const { slots } = findMatch(matches, match.winnerNext);
-    slots[match.winnerNext.slot === 1 ? 0 : 1].entrantId = winnerId;
-  }
-}
-
-const emptySlot = (): BracketSlot => ({ entrantId: null, isBye: false });
-const slotOf = (entrant: Entrant | null): BracketSlot =>
-  entrant ? { entrantId: entrant.id, isBye: false } : { entrantId: null, isBye: true };
 
 /**
  * Génère l'arbre d'une phase à élimination simple, quel que soit le nombre de participants.
@@ -69,17 +45,7 @@ export function generateSingleElimination(
   settings: SingleEliminationSettings,
   random: RandomSource = Math.random,
 ): SingleEliminationState {
-  if (settings.qualifiers !== undefined) {
-    throw new RangeError(
-      'Une phase à élimination simple avec des qualifiés pour la phase suivante ' +
-        "n'est pas encore gérée (#31).",
-    );
-  }
-  const { seeding } = settings;
-  if (seeding !== 'MANUAL' && seeding !== 'RANDOM') {
-    throw new RangeError(`Le placement « ${seeding} » n'est pas encore géré (#31).`);
-  }
-
+  const seeding = supportedSeeding(settings, 'élimination simple');
   const places = placeEntrants(orderEntrants(entrants, seeding, random));
   const size = places.length;
   const rounds = Math.log2(size);
