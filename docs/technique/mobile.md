@@ -5,11 +5,17 @@ L'application Android est dans `apps/mobile` (React Native avec Expo, [ADR-0010]
 ## Ce qu'elle contient
 
 - **Liste des tournois publics** (`GET /tournaments`) : chargement page par page, tirer vers le bas pour rafraîchir, états de chargement, liste vide et erreur avec un bouton « Réessayer ».
-- **Fiche d'un tournoi** (`GET /tournaments/:slug`) : statut, jeu, date, lieu, participants, organisateur.
+- **Fiche d'un tournoi** (`GET /tournaments/:slug`) : statut, jeu, date, lieu, participants, organisateur, puis trois onglets (#45) :
+  - **Matchs** (`GET /tournaments/:slug/schedule`) : en direct, à venir, derniers résultats ;
+  - **Arbre** (`GET /tournaments/:slug/stages` puis `…/stages/:order/matches`) : les matchs d'une phase tour par tour (demi-finales, finale…), une section par poule ou par tableau. Sur un téléphone, cette liste remplace l'arbre dessiné ; c'est aussi la vue alternative accessible demandée par le sujet ;
+  - **Participants** (`GET /tournaments/:slug/participants`) : rangés par tête de série.
+- **Direct** : pendant un tournoi en cours, matchs et arbre se rafraîchissent toutes les 15 secondes (`LIVE_REFRESH_MS`), en attendant le temps réel par Socket.io (#21). On peut aussi tirer l'écran vers le bas.
 - **Navigation** avec React Navigation ; **données** avec TanStack Query, qui met les réponses en cache.
 - **Couleurs** de la charte (`@epickem/shared`), en thème sombre ou clair selon le téléphone.
 - **Accessibilité** :
   - chaque carte est lue par TalkBack comme un seul bouton, avec un résumé complet ;
+  - chaque match est lu en une phrase (« Demi-finales, Alpha bat Delta 2 à 0 ») ; le vainqueur est en gras et marqué ✓, l'état est écrit en toutes lettres, jamais porté par la seule couleur ;
+  - les onglets sont annoncés comme tels, avec l'onglet sélectionné ;
   - les zones tactiles font au moins 48 dp ;
   - les messages d'erreur sont annoncés ;
   - la taille du texte suit le réglage du téléphone.
@@ -19,8 +25,10 @@ apps/mobile/
   App.tsx                 navigation, cache des requêtes, thème
   src/api/client.ts       appels à l'API et gestion des erreurs
   src/config.ts           adresse de l'API
+  src/bracket.ts          mise en forme des matchs : tours, sections, résumés lus par TalkBack
   src/screens/            un fichier par écran
-  src/components/         carte de tournoi, badge de statut, message d'état
+  src/screens/tournament/ onglets de la fiche : matchs, arbre, participants
+  src/components/         carte de tournoi, ligne de match, onglets, badge de statut, message d'état
   __tests__/              tests Jest + React Native Testing Library
 ```
 
@@ -47,6 +55,16 @@ Expo affiche un QR code et un menu dans le terminal. **Appuyer sur `a`** : l'app
 
 Sur une base neuve, la liste est vide, ce qui est normal : créez et publiez un tournoi depuis le site pour le voir apparaître.
 
+## Mode démo, sans serveur
+
+Pour développer les écrans sans lancer l'API, ou pour une démo sans réseau, mettre dans `apps/mobile/.env` :
+
+```
+EXPO_PUBLIC_API_URL=mock
+```
+
+puis relancer `pnpm dev:mobile`. L'app affiche alors des tournois fictifs (`src/api/mock.ts`), au même format que l'API : une coupe à 8 équipes avec une demi-finale en direct, une ligue en deux poules et un tournoi aux inscriptions ouvertes. Aucune requête ne part.
+
 ## Sur un vrai téléphone Android
 
 1. Installer **Expo Go** depuis le Play Store.
@@ -60,6 +78,7 @@ Sur une base neuve, la liste est vide, ce qui est normal : créez et publiez un 
 | ----------------------- | -------------------------------------------------------------------------------------------- |
 | Émulateur Android       | `http://10.0.2.2:4000` (par défaut) : `10.0.2.2` est l'ordinateur hôte vu depuis l'émulateur |
 | Téléphone sur le Wi-Fi  | `EXPO_PUBLIC_API_URL=http://<IP de l'ordinateur>:4000` dans `apps/mobile/.env`               |
+| Sans serveur (démo)     | `EXPO_PUBLIC_API_URL=mock` : données fictives, voir plus haut                                |
 | Démo en ligne           | l'adresse HTTPS de l'API déployée (#25)                                                      |
 
 Après un changement de `.env`, relancer `pnpm dev:mobile`.
@@ -92,4 +111,5 @@ Ils tournent en CI avec `pnpm test`, comme ceux des autres paquets.
 
 - **Build APK en CI** (#50) : `expo prebuild` génère le dossier `android/`, non versionné, puis Gradle construit l'APK. Un APK de démo devra viser une API en HTTPS.
 - **Connexion** : l'API accepte déjà l'en-tête `Authorization: Bearer` prévu pour le mobile ; il restera à stocker le jeton de session de façon sûre (par exemple avec `expo-secure-store`).
-- **Écrans** tournoi, pronostic et classement (#45 à #48), d'après les maquettes ; temps réel avec le client Socket.io partagé (#21).
+- **Écrans** pronostic et classement (#46 à #48), d'après les maquettes ; temps réel avec le client Socket.io partagé (#21), qui remplacera le rafraîchissement toutes les 15 secondes.
+- `src/bracket.ts` reprend la logique de `apps/web/app/tournois/voir/[slug]/bracket-model.ts` : elle pourra rejoindre `@epickem/shared` pour n'exister qu'une fois.

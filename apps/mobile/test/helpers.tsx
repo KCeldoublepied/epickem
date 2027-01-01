@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react-native';
-import type { Page, TournamentSummary } from '@epickem/shared';
+import type { Page, PublicMatch, TournamentSummary } from '@epickem/shared';
 
 /** Rend un écran avec un client TanStack Query neuf, sans nouvel essai en cas d'erreur. */
 export async function renderWithQuery(ui: ReactElement) {
@@ -54,4 +54,39 @@ export function mockFetch() {
   const fn = jest.fn<Promise<Response>, Parameters<typeof fetch>>();
   global.fetch = fn as unknown as typeof fetch;
   return fn;
+}
+
+/** Participant d'exemple. */
+export const participant = (id: string, displayName: string, seed: number | null = null) => ({
+  id,
+  displayName,
+  seed,
+});
+
+/** Match d'exemple : `slots` donne, pour chaque place, [participant, score, vainqueur]. */
+export function match(
+  overrides: Partial<PublicMatch> & { slotsOf?: [string | null, number | null, boolean | null][] },
+): PublicMatch {
+  const { slotsOf = [], ...rest } = overrides;
+  return {
+    id: `m-${rest.bracketSide ?? ''}${rest.groupLabel ?? ''}-${rest.round ?? 1}-${rest.position ?? 1}`,
+    round: 1,
+    position: 1,
+    bracketSide: null,
+    groupLabel: null,
+    bestOf: 3,
+    status: 'SCHEDULED',
+    scheduledAt: null,
+    startedAt: null,
+    completedAt: null,
+    winnerNextMatchId: null,
+    loserNextMatchId: null,
+    slots: slotsOf.map(([participantId, score, isWinner]) => ({
+      participantId,
+      isBye: false,
+      score,
+      isWinner,
+    })),
+    ...rest,
+  };
 }

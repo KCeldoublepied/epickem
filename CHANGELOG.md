@@ -23,3 +23,4 @@ Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) 
 - Duplication d'un tournoi, accès sur invitation par lien, déclaration d'un jeu et de ses statistiques, titulaires et remplaçants, seeding manuel, qualifiés par poule, placement croisé et format par tour.
 - Identité visuelle : nom Epickem, logo vectoriel et icônes (web, Android), charte graphique dans `docs/identite/`, couleurs et polices partagées dans `@epickem/shared` avec test des contrastes WCAG (#10).
 - Barème des pronostics configurable par tournoi : points du bon vainqueur, bonus du score exact et progression selon le tour, avec le calcul des points dans `@epickem/tournament-engine`, documenté dans `docs/technique/bareme.md` (#19).
+- Application mobile : fiche d'un tournoi avec ses matchs en direct, son arbre tour par tour et ses participants, rafraîchis automatiquement pendant le tournoi (#45).
