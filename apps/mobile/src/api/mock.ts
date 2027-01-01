@@ -54,6 +54,12 @@ function match(
   };
 }
 
+/** Avancement d'une phase : matchs terminés sur le total. */
+const played = (matches: PublicMatch[]) => ({
+  played: matches.filter((m) => m.status === 'COMPLETED').length,
+  total: matches.length,
+});
+
 function summary(overrides: Partial<TournamentSummary>): TournamentSummary {
   return {
     id: 'demo',
@@ -148,6 +154,7 @@ function cupOfWinter(): DemoTournament {
           format: 'SINGLE_ELIMINATION',
           status: 'IN_PROGRESS',
           matchCount: matches.length,
+          progress: played(matches),
           groups: [],
         },
         matches,
@@ -230,6 +237,7 @@ function thursdayLeague(): DemoTournament {
           format: 'ROUND_ROBIN',
           status: 'IN_PROGRESS',
           matchCount: matches.length,
+          progress: played(matches),
           groups: ['A', 'B'],
         },
         matches,

@@ -60,6 +60,7 @@ const stages: PublicStage[] = [
     format: 'SINGLE_ELIMINATION',
     status: 'IN_PROGRESS',
     matchCount: 3,
+    progress: { played: 1, total: 3 },
     groups: [],
   },
 ];
